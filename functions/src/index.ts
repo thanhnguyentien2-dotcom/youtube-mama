@@ -14,6 +14,8 @@ import { demoData } from '../../shared/demo.ts';
 import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
 import { notifyChild } from './push.ts';
+import * as logger from 'firebase-functions/logger';
+import { clientIp, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
 
 initializeApp();
 const db = getFirestore();
@@ -26,6 +28,12 @@ const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const REGION = 'asia-southeast1';
 const MAX_SEARCHES_PER_DAY = 60;
 const LINK_CODE_TTL = 10 * 60_000;
+const MAX_TRUSTED_CHANNELS = 60;
+const MAX_PENDING_QUESTIONS = 30;
+// Chống dò mã nối máy 6 số: giới hạn theo máy, theo IP và tổng toàn hệ thống.
+const REDEEM_FAIL_PER_UID_HOUR = 10;
+const REDEEM_PER_IP_HOUR = 20;
+const REDEEM_FAIL_GLOBAL_HOUR = 100;
 
 type Role = 'child' | 'mom';
 interface Caller { uid: string; familyId: string; role: Role }
@@ -58,6 +66,12 @@ async function caller(req: CallableRequest, role?: Role): Promise<Caller> {
 const str = (v: unknown, max = 200) => {
   if (typeof v !== 'string' || !v.trim()) throw new HttpsError('invalid-argument', 'Thiếu dữ liệu.');
   return v.trim().slice(0, max);
+};
+/** Mã kênh / câu hỏi / thiết bị: chỉ chữ, số, gạch ngang, gạch dưới */
+const idOf = (v: unknown, max = 128) => {
+  const s = str(v, max);
+  if (!/^[\w-]+$/.test(s)) throw new HttpsError('invalid-argument', 'Mã không đúng.');
+  return s;
 };
 const videoIdOf = (v: unknown) => {
   const s = str(v, 20);
@@ -134,6 +148,14 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 
   async createLinkCode(req) {
     const c = await caller(req, 'child');
+    await limit(`link:create:${c.familyId}`, 10, HOUR_MS, 'Con tạo mã nhiều quá, đợi một lúc rồi thử lại nhé.');
+    // Mỗi gia đình chỉ có một mã còn hiệu lực: xoá mã cũ để giảm số mã có thể bị dò trúng
+    const old = await db.collection('linkCodes').where('familyId', '==', c.familyId).get();
+    if (!old.empty) {
+      const batch = db.batch();
+      old.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
     let code = '';
     for (let i = 0; i < 10; i++) {
       code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -152,15 +174,29 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   /** Máy của mẹ (đăng nhập ẩn danh) nhập mã 6 số */
   async redeemLinkCode(req) {
     const { uid } = requireAuth(req);
+    const ip = clientIp(req);
     const code = String(req.data?.code ?? '').replace(/\D/g, '');
-    const attemptsRef = db.collection('linkAttempts').doc(uid);
-    const att = await attemptsRef.get();
-    const recent = ((att.get('times') as number[] | undefined) ?? []).filter((t) => t > Date.now() - 3_600_000);
-    if (recent.length >= 10) throw new HttpsError('resource-exhausted', 'Nhập sai nhiều lần quá. Mẹ đợi một lúc rồi thử lại nhé.');
-    const ref = db.collection('linkCodes').doc(code.padStart(6, '0').slice(0, 6));
-    const result = await db.runTransaction(async (tx) => {
+    const tooMany = 'Nhập sai nhiều lần quá. Mẹ đợi một lúc rồi thử lại nhé.';
+    // Đọc (không tăng) số lần sai của máy này và của toàn hệ thống trong giờ này
+    const [uidFails, globalFails] = await Promise.all([
+      used(`link:fail:uid:${uid}`, HOUR_MS), used('link:fail:global', HOUR_MS),
+    ]);
+    if (uidFails >= REDEEM_FAIL_PER_UID_HOUR) throw new HttpsError('resource-exhausted', tooMany);
+    if (globalFails >= REDEEM_FAIL_GLOBAL_HOUR) {
+      // Có người đang dò mã hàng loạt (tạo nhiều tài khoản ẩn danh): khoá tạm việc nối máy
+      logger.error('Link code brute-force suspected: global failure limit reached', { ip });
+      throw new HttpsError('resource-exhausted', 'Việc nối máy đang tạm khoá vì có nhiều lần nhập sai. Mẹ thử lại sau một tiếng nhé.');
+    }
+    // Tài khoản ẩn danh tạo được vô hạn nên giới hạn thêm theo địa chỉ IP
+    await limit(`link:ip:${ip}`, REDEEM_PER_IP_HOUR, HOUR_MS, tooMany);
+    const me = await db.collection('members').doc(uid).get();
+    if (me.exists && me.get('role') === 'child') {
+      throw new HttpsError('failed-precondition', 'Tài khoản này là của người con, không dùng làm máy của mẹ được.');
+    }
+    const ref = db.collection('linkCodes').doc(code.length === 6 ? code : '000000');
+    const result = code.length !== 6 ? null : await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
-      if (code.length !== 6 || !s.exists || s.get('expireAt') < Date.now()) return null;
+      if (!s.exists || s.get('expireAt') < Date.now()) return null;
       const familyId = s.get('familyId') as string;
       const name = String(req.data?.deviceName ?? 'Điện thoại của mẹ').slice(0, 60);
       tx.set(db.collection('members').doc(uid), { familyId, role: 'mom', createdAt: Date.now() });
@@ -169,7 +205,11 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       return familyId;
     });
     if (!result) {
-      await attemptsRef.set({ times: [...recent, Date.now()] });
+      // Đếm trong transaction nên gửi đồng thời nhiều lần cũng không lách được
+      await Promise.all([
+        tryConsume(`link:fail:uid:${uid}`, Number.MAX_SAFE_INTEGER, HOUR_MS),
+        tryConsume('link:fail:global', Number.MAX_SAFE_INTEGER, HOUR_MS),
+      ]);
       throw new HttpsError('not-found', 'Mã không đúng hoặc đã hết hạn. Mẹ nhờ con tạo mã mới nhé.');
     }
     return { familyId: result, role: 'mom' };
@@ -189,91 +229,53 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   /** Trang chủ của mẹ: video mới nhất từ các kênh tin cậy */
   async homeFeed(req) {
     const c = await caller(req);
-    const src = getSource();
-    const ctx = await familyCtx(c.familyId);
-    const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id));
-    const channels = await src.channels(trustedIds);
-    const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
-    const ids = perChannel.flat();
-    const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false);
-    const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
-    items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
     if (c.role === 'mom') fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now() }, { merge: true }).catch(() => {});
-    return {
-      videos: items.slice(0, 80),
-      categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
-      childName: ctx.family.childName,
-      demo: src.demo,
-    };
+    // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính
+    return singleFlight(`feed:${c.familyId}`, async () => {
+      const src = getSource();
+      const ctx = await familyCtx(c.familyId);
+      const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
+      const channels = await src.channels(trustedIds);
+      const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
+      const ids = perChannel.flat();
+      const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false);
+      const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
+      items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      return {
+        videos: items.slice(0, 80),
+        categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
+        childName: ctx.family.childName,
+        demo: src.demo,
+      };
+    });
   },
 
   async search(req) {
     const c = await caller(req);
-    const q = str(req.data?.q, 100);
-    const src = getSource();
-    if (!src.demo) {
-      const day = new Date().toISOString().slice(0, 10);
-      const usage = fam(c.familyId).collection('usage').doc(day);
-      const n = await db.runTransaction(async (tx) => {
-        const s = await tx.get(usage);
-        const count = (s.get('searches') as number | undefined) ?? 0;
-        tx.set(usage, { searches: count + 1 }, { merge: true });
-        return count;
-      });
-      if (n >= MAX_SEARCHES_PER_DAY) throw new HttpsError('resource-exhausted', 'Hôm nay mẹ tìm nhiều quá rồi. Mẹ xem video ở trang chủ nhé, mai tìm tiếp.');
-    }
-    const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
-    const vmap = await src.videos(ids);
-    const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
-    const items = await assess(src, videos, ctx, true);
-    const visible = items.filter((v) => v.risk.level !== 'HIDE');
-    return { videos: visible, hiddenCount: items.length - visible.length, demo: src.demo };
+    const q = str(req.data?.q, 100).replace(/\s+/g, ' ');
+    // Bấm "Tìm" nhiều lần cùng một từ: chỉ chạy và chỉ tính một lượt
+    return singleFlight(`search:${c.familyId}:${q.toLowerCase()}`, () => runSearch(c, q));
   },
 
   /** Mẹ mở một video: trả về mức rủi ro, ghi lịch sử, báo con nếu bị cảnh báo */
   async watch(req) {
     const c = await caller(req);
     const id = videoIdOf(req.data?.videoId);
-    const src = getSource();
-    const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
-    const v = vmap.get(id);
-    if (!v || v.embeddable === false) return { video: null };
-    const [item] = await assess(src, [v], ctx, true);
-    if (c.role === 'mom' && item.risk.level !== 'HIDE') {
-      const hist = fam(c.familyId).collection('history');
-      const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();
-      if (recent.empty) {
-        await hist.add({ videoId: id, video: slim(item), watchedAt: Date.now() });
-        if (item.risk.level === 'WARN' && ctx.family.settings?.notifyOnWarn !== false) {
-          await notifyChild(c.familyId, { title: '⚠ Mẹ đang xem video bị cảnh báo', body: item.title, link: '/#/con/lich-su' });
-        }
-      }
-    }
-    return { video: item };
+    // Bấm mở hai lần: không ghi lịch sử / báo con hai lần
+    return singleFlight(`watch:${c.uid}:${id}`, () => runWatch(c, id));
   },
 
   /** Mẹ bấm "Hỏi con video này" */
   async ask(req) {
     const c = await caller(req);
     const id = videoIdOf(req.data?.videoId);
-    const qs = fam(c.familyId).collection('questions');
-    const existing = await qs.where('videoId', '==', id).where('status', '==', 'pending').limit(1).get();
-    if (!existing.empty) return { questionId: existing.docs[0].id, duplicate: true };
-    const src = getSource();
-    const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
-    const v = vmap.get(id);
-    if (!v) throw new HttpsError('not-found', 'Không tìm thấy video.');
-    const [item] = await assess(src, [v], ctx, true);
-    const ref = await qs.add({ videoId: id, video: slim(item), status: 'pending', momUnseen: false, createdAt: Date.now(), askedBy: c.uid });
-    if (ctx.family.settings?.notifyOnAsk !== false) {
-      await notifyChild(c.familyId, { title: '🙋 Mẹ hỏi về một video', body: item.title, link: '/#/con' });
-    }
-    return { questionId: ref.id };
+    // Bấm "Hỏi con" nhiều lần cùng lúc: chỉ tạo một câu hỏi
+    return singleFlight(`ask:${c.familyId}:${id}`, () => runAsk(c, id));
   },
 
   async ackAnswer(req) {
     const c = await caller(req);
-    const qid = str(req.data?.questionId, 64);
+    const qid = idOf(req.data?.questionId, 64);
     await fam(c.familyId).collection('questions').doc(qid).update({ momUnseen: false });
     return { ok: true };
   },
@@ -281,7 +283,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   /** Con trả lời: an toàn / đừng tin / đừng tin + chặn kênh */
   async answer(req) {
     const c = await caller(req, 'child');
-    const qid = str(req.data?.questionId, 64);
+    const qid = idOf(req.data?.questionId, 64);
     const verdict = req.data?.verdict === 'safe' ? 'safe' : 'unsafe';
     const block = verdict === 'unsafe' && req.data?.block === true;
     const ref = fam(c.familyId).collection('questions').doc(qid);
@@ -298,6 +300,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   /** Con dán @handle hoặc link kênh: xem trước kênh và vài video mới */
   async previewChannel(req) {
     const c = await caller(req, 'child');
+    await limit(`preview:${c.uid}`, 20, 10 * MINUTE, 'Con thử nhiều kênh quá, đợi vài phút nhé.');
     const input = str(req.data?.input, 300);
     const src = getSource();
     const id = await src.resolveChannel(input);
@@ -312,8 +315,12 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 
   async addTrusted(req) {
     const c = await caller(req, 'child');
-    const id = str(req.data?.channelId, 64);
+    const id = idOf(req.data?.channelId, 64);
     const category = str(req.data?.category ?? 'Khác', 40);
+    const count = await fam(c.familyId).collection('trusted').count().get();
+    if (count.data().count >= MAX_TRUSTED_CHANNELS) {
+      throw new HttpsError('resource-exhausted', `Chỉ thêm được tối đa ${MAX_TRUSTED_CHANNELS} kênh tin cậy.`);
+    }
     const ch = (await getSource().channels([id])).get(id);
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh.');
     const batch = db.batch();
@@ -325,20 +332,82 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 
   async block(req) {
     const c = await caller(req, 'child');
-    const id = str(req.data?.channelId, 64);
+    const id = idOf(req.data?.channelId, 64);
     const ch = (await getSource().channels([id])).get(id);
-    await blockChannel(c.familyId, ch ?? { id, title: String(req.data?.title ?? id) });
+    await blockChannel(c.familyId, ch ?? { id, title: String(req.data?.title ?? id).slice(0, 100) });
     return { ok: true };
   },
 
   async unblock(req) {
     const c = await caller(req, 'child');
-    const id = str(req.data?.channelId, 64);
+    const id = idOf(req.data?.channelId, 64);
     await fam(c.familyId).collection('blocked').doc(id).delete();
     await db.collection('channelReports').doc(id).set({ families: FieldValue.arrayRemove(c.familyId) }, { merge: true });
     return { ok: true };
   },
 };
+
+async function runSearch(c: Caller, q: string) {
+  await limit(`search:uid:${c.uid}`, 10, MINUTE, 'Mẹ tìm nhanh quá, đợi một chút rồi tìm tiếp nhé.');
+  const src = getSource();
+  if (!src.demo) {
+    const day = new Date().toISOString().slice(0, 10);
+    const usage = fam(c.familyId).collection('usage').doc(day);
+    const n = await db.runTransaction(async (tx) => {
+      const s = await tx.get(usage);
+      const count = (s.get('searches') as number | undefined) ?? 0;
+      tx.set(usage, { searches: count + 1 }, { merge: true });
+      return count;
+    });
+    if (n >= MAX_SEARCHES_PER_DAY) throw new HttpsError('resource-exhausted', 'Hôm nay mẹ tìm nhiều quá rồi. Mẹ xem video ở trang chủ nhé, mai tìm tiếp.');
+  }
+  const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
+  const vmap = await src.videos(ids);
+  const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
+  const items = await assess(src, videos, ctx, true);
+  const visible = items.filter((v) => v.risk.level !== 'HIDE');
+  return { videos: visible, hiddenCount: items.length - visible.length, demo: src.demo };
+}
+
+async function runWatch(c: Caller, id: string) {
+  const src = getSource();
+  const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
+  const v = vmap.get(id);
+  if (!v || v.embeddable === false) return { video: null };
+  const [item] = await assess(src, [v], ctx, true);
+  if (c.role === 'mom' && item.risk.level !== 'HIDE') {
+    const hist = fam(c.familyId).collection('history');
+    const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();
+    if (recent.empty) {
+      await hist.add({ videoId: id, video: slim(item), watchedAt: Date.now() });
+      if (item.risk.level === 'WARN' && ctx.family.settings?.notifyOnWarn !== false) {
+        await notifyChild(c.familyId, { title: '⚠ Mẹ đang xem video bị cảnh báo', body: item.title, link: '/#/con/lich-su' });
+      }
+    }
+  }
+  return { video: item };
+}
+
+async function runAsk(c: Caller, id: string) {
+  const qs = fam(c.familyId).collection('questions');
+  const existing = await qs.where('videoId', '==', id).where('status', '==', 'pending').limit(1).get();
+  if (!existing.empty) return { questionId: existing.docs[0].id, duplicate: true };
+  await limit(`ask:${c.familyId}`, 20, HOUR_MS, 'Mẹ đã hỏi con nhiều video rồi. Đợi con trả lời rồi hỏi tiếp nhé.');
+  const pending = await qs.where('status', '==', 'pending').count().get();
+  if (pending.data().count >= MAX_PENDING_QUESTIONS) {
+    throw new HttpsError('resource-exhausted', 'Mẹ đã hỏi con nhiều video rồi. Đợi con trả lời rồi hỏi tiếp nhé.');
+  }
+  const src = getSource();
+  const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
+  const v = vmap.get(id);
+  if (!v) throw new HttpsError('not-found', 'Không tìm thấy video.');
+  const [item] = await assess(src, [v], ctx, true);
+  const ref = await qs.add({ videoId: id, video: slim(item), status: 'pending', momUnseen: false, createdAt: Date.now(), askedBy: c.uid });
+  if (ctx.family.settings?.notifyOnAsk !== false) {
+    await notifyChild(c.familyId, { title: '🙋 Mẹ hỏi về một video', body: item.title, link: '/#/con' });
+  }
+  return { questionId: ref.id };
+}
 
 /** Chặn kênh cho gia đình này và ghi vào danh sách báo xấu chung (≥3 gia đình thì ẩn với mọi nhà). */
 async function blockChannel(fid: string, ch: Pick<ChannelInfo, 'id' | 'title' | 'handle' | 'thumb'>) {
@@ -350,10 +419,17 @@ async function blockChannel(fid: string, ch: Pick<ChannelInfo, 'id' | 'title' | 
 }
 
 export const api = onCall(
-  { region: REGION, secrets: [YOUTUBE_API_KEY, GEMINI_API_KEY], memory: '512MiB', timeoutSeconds: 60, maxInstances: 10 },
+  {
+    region: REGION, secrets: [YOUTUBE_API_KEY, GEMINI_API_KEY], memory: '512MiB', timeoutSeconds: 60,
+    // Chặn trần chi phí: tối đa 10 instance x 40 yêu cầu cùng lúc
+    maxInstances: 10, concurrency: 40,
+  },
   async (req) => {
-    const action = actions[String(req.data?.action)];
+    const name = String(req.data?.action ?? '');
+    const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (!action) throw new HttpsError('invalid-argument', 'Không rõ yêu cầu.');
-    return action(req);
+    // Mọi việc đều cần đăng nhập: từ chối sớm, trước khi đọc Firestore hay gọi YouTube
+    const { uid } = requireAuth(req);
+    return guarded(uid, clientIp(req), {}, () => action(req));
   },
 );

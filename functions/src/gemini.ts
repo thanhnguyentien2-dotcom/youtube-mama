@@ -2,6 +2,10 @@
 import * as logger from 'firebase-functions/logger';
 import type { LlmVerdict, VideoInfo } from '../../shared/types.ts';
 import { cachedMany, HOUR } from './cache.ts';
+import { DAY, tryConsume } from './guard.ts';
+
+/** Trần số lần gọi Gemini mỗi ngày cho cả hệ thống (mỗi lần tối đa 25 video) để chặn hoá đơn bất ngờ. */
+const MAX_GEMINI_CALLS_PER_DAY = Number(process.env.MAX_GEMINI_CALLS_PER_DAY) || 1000;
 
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
@@ -71,6 +75,10 @@ export async function analyze(videos: VideoInfo[], key: string | undefined): Pro
       const out = new Map<string, LlmVerdict>();
       for (let i = 0; i < missing.length; i += 25) {
         const part = missing.slice(i, i + 25).map((id) => byId.get(id)!);
+        if (!(await tryConsume('gemini:global', MAX_GEMINI_CALLS_PER_DAY, DAY))) {
+          logger.warn('Gemini daily budget reached, using rules only');
+          throw new Error('Gemini daily budget reached');
+        }
         try {
           for (const [k, v] of await callGemini(part, key)) out.set(k, v);
         } catch (e) {

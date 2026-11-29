@@ -65,5 +65,23 @@ await setDoc(doc(child.db, 'families', cu.uid, 'tokens', 'tok123'), { token: 'to
 const p = await child.api('previewChannel', { input: '@meohaycuocsong' }); assert.equal(p.channel.id, 'demoZ'); ok('xem trước kênh theo @handle');
 await child.api('unlinkDevice', { deviceId: mu.uid });
 await assert.rejects(mom.api('homeFeed')); ok('ngắt kết nối thì máy mẹ mất quyền');
+
+// Bảo mật: chống gửi dồn dập, dò mã, dữ liệu bậy
+const exhausted = (e) => /resource-exhausted/i.test(String(e.code || e.message));
+const flood = await Promise.allSettled(Array.from({ length: 30 }, () => stranger.api('homeFeed')));
+assert.ok(flood.some((r) => r.status === 'rejected' && exhausted(r.reason))); ok('gửi dồn dập 30 yêu cầu cùng lúc bị chặn bớt');
+const guesser = client('guesser'); await signInAnonymously(guesser.auth);
+let blockedAfter = 0;
+for (let i = 0; i < 12; i++) {
+  try { await guesser.api('redeemLinkCode', { code: String(900000 + i) }); } catch (e) { if (exhausted(e)) { blockedAfter = i; break; } }
+}
+assert.equal(blockedAfter, 10); ok('dò mã: sau 10 lần sai thì bị khoá');
+await assert.rejects(child.api('redeemLinkCode', { code: '123456' }), (e) => /failed-precondition/.test(String(e.code))); ok('tài khoản con không nối làm máy mẹ được');
+await assert.rejects(child.api('block', { channelId: '../../x' }), (e) => /invalid-argument/.test(String(e.code))); ok('mã kênh bậy bị từ chối');
+const c1 = await child.api('createLinkCode'); const c2 = await child.api('createLinkCode');
+const late = client('late'); await signInAnonymously(late.auth);
+await assert.rejects(late.api('redeemLinkCode', { code: c1.code })); ok('tạo mã mới thì mã cũ hết hiệu lực');
+await late.api('redeemLinkCode', { code: c2.code }); ok('mã mới dùng được');
+
 console.log('\nTẤT CẢ ĐỀU ĐẠT');
 process.exit(0);
