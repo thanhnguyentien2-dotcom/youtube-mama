@@ -1,0 +1,16 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "videoId", "order": "ASCENDING" },
+        { "fieldPath": "watchedAt", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "cache", "fieldPath": "json", "indexes": [] },
+    { "collectionGroup": "cache", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
+}

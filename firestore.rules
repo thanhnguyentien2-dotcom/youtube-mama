@@ -1,0 +1,68 @@
+rules_version = '2';
+// Chỉ người con và các máy của mẹ đã nối mới đọc được dữ liệu của gia đình mình.
+// Mọi thao tác quan trọng (nối máy, hỏi con, trả lời, chặn kênh, gọi YouTube) đi qua Cloud Functions.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    // familyId = uid của người con
+    function isChild(fid) { return signedIn() && request.auth.uid == fid
+      && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
+    function isMember(fid) { return isChild(fid) || (signedIn()
+      && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.familyId == fid); }
+
+    match /members/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /families/{fid} {
+      allow read: if isMember(fid);
+      allow update: if isChild(fid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['childName', 'categories', 'keywords', 'settings'])
+        && request.resource.data.childName is string && request.resource.data.childName.size() <= 40
+        && request.resource.data.categories is list && request.resource.data.categories.size() <= 20
+        && request.resource.data.keywords is list && request.resource.data.keywords.size() <= 200
+        && request.resource.data.settings is map;
+      allow create, delete: if false;
+
+      match /trusted/{channelId} {
+        allow read: if isMember(fid);
+        allow update: if isChild(fid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category'])
+          && request.resource.data.category is string && request.resource.data.category.size() <= 40;
+        allow delete: if isChild(fid);
+        allow create: if false;
+      }
+      match /blocked/{channelId} {
+        allow read: if isMember(fid);
+        allow write: if false;
+      }
+      match /questions/{qid} {
+        allow read: if isMember(fid);
+        allow write: if false;
+      }
+      match /history/{hid} {
+        allow read: if isChild(fid);
+        allow write: if false;
+      }
+      match /devices/{deviceId} {
+        allow read: if isChild(fid);
+        allow write: if false;
+      }
+      match /tokens/{tokenId} {
+        allow read, delete: if isChild(fid);
+        allow create, update: if isChild(fid)
+          && request.resource.data.keys().hasOnly(['token', 'createdAt', 'userAgent'])
+          && request.resource.data.token == tokenId;
+      }
+      match /usage/{day} {
+        allow read, write: if false;
+      }
+    }
+
+    // cache, linkCodes, linkAttempts, channelReports: chỉ máy chủ dùng
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Family, LinkedDevice } from '../../shared/types.ts';
+import type { PushState } from '../api/types.ts';
+import { useApp, useLive } from '../lib/ctx.ts';
+import { clock, relTime } from '../lib/time.ts';
+import { toast } from '../lib/toast.ts';
+import { replace } from '../lib/router.ts';
+
+export function Settings() {
+  const { api, session, setSession } = useApp();
+  const fam = useLive<Family>((cb) => api.onFamily(cb));
+  if (!fam) return <p class="muted">Đang tải…</p>;
+  return (
+    <>
+      <LinkDevice />
+      <Notifications fam={fam} />
+      <General fam={fam} />
+      <section class="asec">
+        <h2>Tài khoản</h2>
+        <p class="muted">Đang đăng nhập: {session.email ?? session.displayName ?? 'Con'}</p>
+        <button class="btn small" onClick={async () => { await api.signOut(); setSession({ role: 'none' }); replace('/'); }}>Đăng xuất</button>
+      </section>
+    </>
+  );
+}
+
+function LinkDevice() {
+  const { api } = useApp();
+  const devices = useLive<LinkedDevice[]>((cb) => api.onDevices(cb));
+  const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [qr, setQr] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!code) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [code]);
+
+  const make = async () => {
+    setBusy(true);
+    try {
+      const c = await api.createLinkCode();
+      setCode(c);
+      const url = `${location.origin}${import.meta.env.BASE_URL}#/lien-ket?code=${c.code}`;
+      const qrcode = (await import('qrcode-generator')).default;
+      const q = qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      setQr(q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }));
+    } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+  };
+
+  const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : 0;
+  return (
+    <section class="asec">
+      <h2>Nối máy của mẹ</h2>
+      <ol class="steps">
+        <li>Trên iPhone của mẹ, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
+        <li>Mở app “YouTube Mẹ” từ màn hình chính, chọn <b>Mẹ: nhập mã của con</b>.</li>
+        <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
+      </ol>
+      {code && left > 0 ? (
+        <div class="linkbox">
+          <div class="bigcode" aria-label={`Mã ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</div>
+          <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
+          <p class="muted">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
+        </div>
+      ) : (
+        <button class="btn pri" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : 'Tạo mã cho máy của mẹ'}</button>
+      )}
+      <h3>Máy đã nối</h3>
+      {devices && !devices.length && <p class="muted">Chưa có máy nào.</p>}
+      <ul class="alist">
+        {devices?.map((d) => (
+          <li key={d.id}>
+            <span class="avatar ph">📱</span>
+            <div><div class="t">{d.name}</div><div class="muted">Nối lúc {clock(d.linkedAt)}{d.lastSeenAt ? ` · mở app ${relTime(d.lastSeenAt)}` : ''}</div></div>
+            <button class="btn small" onClick={() => confirm(`Ngắt kết nối “${d.name}”? Máy đó sẽ phải nhập mã mới.`) && api.unlinkDevice(d.id)}>Ngắt</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const PUSH_TEXT: Record<PushState, string> = {
+  on: 'Máy này đang nhận thông báo.',
+  off: 'Máy này chưa bật thông báo.',
+  denied: 'Thông báo đang bị chặn. Vào Cài đặt của máy → Thông báo để cho phép.',
+  unsupported: 'Trình duyệt này không hỗ trợ thông báo (hoặc đang ở chế độ dùng thử).',
+  'need-install': 'Trên iPhone, cần thêm app ra màn hình chính rồi mở từ đó mới bật được thông báo (iOS 16.4 trở lên).',
+};
+
+function Notifications({ fam }: { fam: Family }) {
+  const { api } = useApp();
+  const [state, setState] = useState<PushState | null>(null);
+  useEffect(() => { api.pushState().then(setState).catch(() => setState('unsupported')); }, []);
+  const toggle = (k: keyof Family['settings']) => (e: Event) =>
+    api.updateFamily({ settings: { ...fam.settings, [k]: (e.target as HTMLInputElement).checked } });
+  return (
+    <section class="asec">
+      <h2>Thông báo</h2>
+      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnAsk !== false} onChange={toggle('notifyOnAsk')} /> Báo khi mẹ hỏi về một video</label>
+      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnWarn !== false} onChange={toggle('notifyOnWarn')} /> Báo khi mẹ xem video bị cảnh báo</label>
+      <p class="muted">{state ? PUSH_TEXT[state] : '…'}</p>
+      {(state === 'off') && (
+        <button class="btn pri" onClick={async () => {
+          try { const s = await api.enablePush(); setState(s); if (s === 'on') toast('Đã bật thông báo trên máy này.'); } catch (e: any) { toast(e.message || 'Không bật được thông báo.'); }
+        }}>Bật thông báo trên máy này</button>
+      )}
+    </section>
+  );
+}
+
+function General({ fam }: { fam: Family }) {
+  const { api } = useApp();
+  const [name, setName] = useState(fam.childName);
+  const [cat, setCat] = useState('');
+  const cats = fam.categories ?? [];
+  const saveCats = (list: string[]) => api.updateFamily({ categories: [...new Set(list.map((c) => c.trim()).filter(Boolean))].slice(0, 20) });
+  return (
+    <section class="asec">
+      <h2>Chung</h2>
+      <label class="lbl" for="cname">Mẹ gọi con là</label>
+      <form class="ainline" onSubmit={(e) => { e.preventDefault(); api.updateFamily({ childName: name.trim().slice(0, 40) || 'Con' }).then(() => toast('Đã lưu.')); }}>
+        <input id="cname" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <button class="btn">Lưu</button>
+      </form>
+      <label class="lbl">Chủ đề trên trang chủ của mẹ</label>
+      <div class="kwlist">
+        {cats.map((c, i) => (
+          <span key={c} class="kw">
+            {i > 0 && <button aria-label={`Đưa ${c} lên trước`} onClick={() => { const a = [...cats]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCats(a); }}>‹</button>}
+            {c}
+            <button aria-label={`Xoá ${c}`} onClick={() => confirm(`Xoá chủ đề “${c}”?`) && saveCats(cats.filter((x) => x !== c))}>×</button>
+          </span>
+        ))}
+      </div>
+      <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (cat.trim()) { saveCats([...cats, cat]); setCat(''); } }}>
+        <input placeholder="Thêm chủ đề, ví dụ: Phật pháp" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
+        <button class="btn">Thêm</button>
+      </form>
+    </section>
+  );
+}

@@ -1,0 +1,71 @@
+# Mỗi lần đẩy code lên nhánh main:
+#  1. Chạy test + build
+#  2. Đưa bản DÙNG THỬ (dữ liệu mẫu) lên GitHub Pages
+#  3. Nếu đã chạy scripts/setup-gcp.sh và đặt biến GCP_PROJECT_NUMBER: deploy bản THẬT lên Firebase
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  FIREBASE_PROJECT: ng-start-638a8
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm test
+      - run: npm run build
+      - run: npm run build --prefix functions
+      - name: Build bản dùng thử cho GitHub Pages
+        run: npx vite build --mode demo --outDir dist-demo
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist-demo }
+
+  pages:
+    needs: build
+    # GitHub Pages miễn phí chỉ dùng được với repo công khai
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  firebase:
+    needs: build
+    if: vars.GCP_PROJECT_NUMBER != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm run build
+      - name: Đăng nhập Google Cloud (Workload Identity, không dùng file khoá)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deployer@${{ env.FIREBASE_PROJECT }}.iam.gserviceaccount.com
+      - name: Tạo Firebase Web App nếu chưa có
+        run: |
+          N=$(npx -y firebase-tools@15 apps:list WEB --project "$FIREBASE_PROJECT" --json | jq '.result | length')
+          if [ "$N" = "0" ]; then npx -y firebase-tools@15 apps:create WEB "YouTube cua Me" --project "$FIREBASE_PROJECT"; fi
+      - name: Deploy Hosting + Functions + Firestore rules
+        run: npx -y firebase-tools@15 deploy --only hosting,functions,firestore --project "$FIREBASE_PROJECT" --non-interactive --force

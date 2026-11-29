@@ -1,0 +1,10 @@
+node_modules/
+dist/
+functions/lib/
+functions/node_modules/
+.firebase/
+*.log
+.env*
+service-account*.json
+*-key.json
+functions/.secret.local
