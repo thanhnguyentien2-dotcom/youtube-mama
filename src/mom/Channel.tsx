@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { ChannelPage } from '../api/types.ts';
+import { remember, useApp } from '../lib/ctx.ts';
+import { goBack } from '../lib/router.ts';
+import { ApprovedMark, Loading, VideoList } from '../components.tsx';
+
+const cache = new Map<string, ChannelPage>();
+const fmtSubs = (n: number) => n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString('vi-VN')} nghìn` : String(n);
+
+/** Trang kênh: mẹ bấm tên kênh để xem các video mới của kênh đó. */
+export function MomChannel({ id }: { id: string }) {
+  const { api } = useApp();
+  const [page, setPage] = useState<ChannelPage | null>(cache.get(id) ?? null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setErr('');
+    if (cache.has(id)) { setPage(cache.get(id)!); return; }
+    setPage(null);
+    api.channelPage(id).then((p) => { cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
+  }, [id]);
+
+  const ch = page?.channel;
+  return (
+    <div class="mom">
+      <header class="top slim">
+        <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
+      </header>
+      <main class="wrap">
+        {err ? <div class="empty">{err}</div> : !page || !ch ? <Loading /> : (
+          <>
+            <div class="chead">
+              {ch.thumb ? <img class="chavatar" src={ch.thumb} alt="" /> : <span class="chavatar ph" aria-hidden="true">▶</span>}
+              <div>
+                <h2>{ch.title} {page.trusted && <ApprovedMark />}</h2>
+                <p class="meta">
+                  {[ch.subscriberCount != null ? `${fmtSubs(ch.subscriberCount)} người đăng ký` : '',
+                    ch.videoCount != null ? `${ch.videoCount.toLocaleString('vi-VN')} video` : ''].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+            </div>
+            {page.blocked ? (
+              <div class="alert"><strong>⛔ Kênh này con đã chặn</strong>Mẹ đừng xem kênh này nhé.</div>
+            ) : (
+              <>
+                {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</div>}
+                {page.hiddenCount > 0 && <div class="note">🛡 Đã ẩn {page.hiddenCount} video có dấu hiệu đáng ngờ.</div>}
+                <VideoList videos={page.videos} empty="Kênh này chưa có video mới." />
+              </>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

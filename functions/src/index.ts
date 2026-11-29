@@ -301,6 +301,26 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     return { ok: true };
   },
 
+  /** Trang kênh: video mới của một kênh (mẹ bấm vào tên kênh) */
+  async channelPage(req) {
+    const c = await caller(req);
+    const id = idOf(req.data?.channelId, 64);
+    await limit(`chpage:${c.uid}`, 30, 10 * MINUTE, 'Mẹ mở nhiều kênh quá, đợi một chút nhé.');
+    const src = getSource();
+    const [ctx, chs] = await Promise.all([familyCtx(c.familyId), src.channels([id])]);
+    const ch = chs.get(id);
+    if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh này.');
+    const trusted = ctx.trusted.has(id) && !ctx.blocked.has(id);
+    if (ctx.blocked.has(id)) return { channel: ch, trusted: false, blocked: true, videos: [], hiddenCount: 0 };
+    const ids = await src.uploads(ch, 30);
+    const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false && !isShort(v));
+    const items = await assess(src, videos, ctx, !trusted);
+    const visible = items.filter((v) => v.risk.level !== 'HIDE');
+    const marked = markUnapproved(visible, '', enabledStrictTopics(ctx.family.settings))
+      .sort((x, y) => Date.parse(y.publishedAt) - Date.parse(x.publishedAt));
+    return { channel: ch, trusted, blocked: false, videos: marked.slice(0, 24), hiddenCount: items.length - visible.length };
+  },
+
   /** Con dán @handle hoặc link kênh: xem trước kênh và vài video mới */
   async previewChannel(req) {
     const c = await caller(req, 'child');

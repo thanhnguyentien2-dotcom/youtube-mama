@@ -9,6 +9,7 @@ import { LinkScreen } from './mom/Link.tsx';
 import { MomHome } from './mom/Home.tsx';
 import { MomSearch } from './mom/Search.tsx';
 import { MomWatch } from './mom/Watch.tsx';
+import { MomChannel } from './mom/Channel.tsx';
 import { AskSent } from './mom/AskSent.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
@@ -44,6 +45,8 @@ export function App() {
     screen = <MomSearch q={route.query.get('q') ?? ''} />;
   } else if (first === 'xem' && second) {
     screen = <MomWatch id={second} />;
+  } else if (first === 'kenh' && second) {
+    screen = <MomChannel id={second} />;
   } else if (first === 'da-gui') {
     screen = <AskSent />;
   } else {

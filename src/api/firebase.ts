@@ -122,6 +122,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
     onDevices: (cb) => onSnapshot(collection(...fam('devices')), (s) => cb(list<LinkedDevice>(s))),
     answer: async (questionId, verdict, block) => { await call('answer', { questionId, verdict, block }); },
     previewChannel: (input) => call('previewChannel', { input }),
+    channelPage: (channelId) => call('channelPage', { channelId }),
     addTrusted: async (channelId, categories) => { await call('addTrusted', { channelId, categories }); },
     setTrustedCategories: (id, categories) =>
       updateDoc(doc(...fam('trusted', id)), { categories: categories.slice(0, MAX_CATEGORIES_PER_CHANNEL), category: deleteField() }),

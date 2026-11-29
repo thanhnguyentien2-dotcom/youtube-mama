@@ -35,6 +35,8 @@ export interface VideoInfo {
   embeddable?: boolean;
   /** Thời lượng (giây), nếu biết */
   durationSec?: number;
+  /** YouTube xác nhận đây là video Shorts */
+  short?: boolean;
   /** Nhãn "nội dung đã chỉnh sửa hoặc tổng hợp" của YouTube, nếu API trả về */
   synthetic?: boolean;
 }
@@ -148,8 +150,7 @@ export const DEFAULT_CATEGORIES = ['Bài giảng', 'Thánh ca', 'Sức khỏe', 
 
 export const DEFAULT_SETTINGS: FamilySettings = { notifyOnWarn: true, notifyOnAsk: true, strictTopics: ['faith', 'health', 'news'] };
 
-/** Video Shorts (dọc, ngắn, lướt liên tục): không hiện cho mẹ. YouTube API không có cờ riêng nên đoán theo thời lượng và #shorts. */
-export function isShort(v: { title: string; description?: string; durationSec?: number }): boolean {
-  if (v.durationSec != null && v.durationSec > 0 && v.durationSec <= 180) return true;
-  return /#shorts?\b/i.test(`${v.title} ${(v.description ?? '').slice(0, 500)}`);
+/** Video Shorts thật (YouTube xác nhận), không hiện cho mẹ. Video ngắn thường (bài hát thiếu nhi 2 phút...) vẫn hiện. */
+export function isShort(v: { short?: boolean }): boolean {
+  return v.short === true;
 }
