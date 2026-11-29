@@ -32,17 +32,20 @@ gcloud services enable \
   cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   eventarc.googleapis.com pubsub.googleapis.com secretmanager.googleapis.com firestore.googleapis.com \
   firebase.googleapis.com firebasehosting.googleapis.com firebaserules.googleapis.com identitytoolkit.googleapis.com \
-  fcm.googleapis.com fcmregistrations.googleapis.com firebaseinstallations.googleapis.com \
-  youtube.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
+  fcm.googleapis.com fcmregistrations.googleapis.com firebaseinstallations.googleapis.com
+gcloud services enable youtube.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com cloudbilling.googleapis.com
 
 say "Tạo tài khoản dịch vụ cho GitHub Actions"
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
-  gcloud iam service-accounts create "$SA_NAME" --display-name="GitHub Actions deploy (YouTube của Mẹ)"
+  { gcloud iam service-accounts create "$SA_NAME" --display-name="GitHub Actions deploy (YouTube của Mẹ)"; sleep 30; }
 for ROLE in roles/firebase.admin roles/cloudfunctions.admin roles/run.admin roles/iam.serviceAccountUser \
             roles/secretmanager.admin roles/serviceusage.serviceUsageAdmin roles/artifactregistry.admin \
             roles/cloudbuild.builds.editor roles/datastore.owner roles/firebasehosting.admin; do
-  gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" --condition=None -q >/dev/null
+  for TRY in 1 2 3 4 5; do
+    gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" --condition=None -q >/dev/null && break
+    [ "$TRY" = 5 ] && exit 1; echo "  chờ tài khoản dịch vụ có hiệu lực..."; sleep 15
+  done
 done
 
 say "Cho phép repo GitHub $REPO đăng nhập (Workload Identity Federation, không dùng file khoá)"
