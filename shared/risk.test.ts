@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { junkDrama, scoreVideo, uppercaseRatio } from './risk.ts';
 import { demoData } from './demo.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom, strictTopicFor, topicsOf } from './topics.ts';
-import { channelCategories, DEFAULT_KEYWORDS, MAX_CATEGORIES_PER_CHANNEL } from './types.ts';
+import { channelCategories, DEFAULT_KEYWORDS, isShort, MAX_CATEGORIES_PER_CHANNEL } from './types.ts';
 
 const now = Date.parse('2026-11-29T00:00:00Z');
 const { channels, videos } = demoData(now);
@@ -124,4 +124,10 @@ test('cả thể loại truyện đời / drama AI, không chỉ mấy tiêu đ�
   assert.equal(junkDrama('Bài giảng: Phước cho người có lòng khiêm nhường', 'Bài Giảng Chúa Nhật', 2700), undefined);
   assert.equal(junkDrama('Canh chua cá lóc kiểu miền Tây, nấu 20 phút là xong', 'Bếp Nhà Lan', 600), undefined);
   assert.equal(junkDrama('Bản tin tối: mưa lớn khiến nhiều tuyến phố ngập', 'Bản tin Tối Nay', 1800), undefined);
+});
+test('không hiện Shorts', () => {
+  assert.ok(isShort({ title: 'Mẹo hay', durationSec: 45 }));
+  assert.ok(isShort({ title: 'Mẹo hay #shorts' }));
+  assert.ok(!isShort({ title: 'Bài giảng Chúa Nhật', durationSec: 2700 }));
+  assert.ok(!isShort({ title: 'Trực tiếp', durationSec: 0 }));
 });

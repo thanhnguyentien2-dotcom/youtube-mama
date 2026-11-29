@@ -3,7 +3,7 @@
 import { demoData, demoSearch } from '../../shared/demo.ts';
 import { scoreVideo } from '../../shared/risk.ts';
 import {
-  channelCategories, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
+  channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type BlockedChannel, type ChannelInfo, type Family, type HistoryEntry, type LinkedDevice, type Question,
   type TrustedChannel, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
@@ -96,14 +96,14 @@ export function demoApi(): Api {
     async homeFeed() {
       await wait();
       const ids = new Set(s.trusted.map((t) => t.id));
-      const list = videos.filter((v) => ids.has(v.channelId)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE')
+      const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE')
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
       return { videos: list, categories: s.family.categories, childName: s.family.childName };
     },
     async search(q) {
       await wait(500);
       const trustedIds = new Set(s.trusted.map((t) => t.id));
-      const all = demoSearch(q, videos, channels).map((v) => assess(v));
+      const all = demoSearch(q, videos, channels).filter((v) => !isShort(v)).map((v) => assess(v));
       const visible = all.filter((v) => v.risk.level !== 'HIDE');
       const ids = new Set(visible.map((v) => v.id));
       const fromTrusted = videos.filter((v) => trustedIds.has(v.channelId) && !ids.has(v.id)).map((v) => assess(v))

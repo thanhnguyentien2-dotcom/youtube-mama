@@ -6,7 +6,7 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import { defineSecret } from 'firebase-functions/params';
 import { randomInt } from 'node:crypto';
 import {
-  channelCategories, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
+  channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
@@ -368,7 +368,7 @@ async function runSearch(c: Caller, q: string) {
   }
   const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
   const vmap = await src.videos(ids);
-  const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
+  const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false && !isShort(v));
   const [items, fromTrusted] = await Promise.all([
     assess(src, videos, ctx, true),
     // Video mới của kênh con đã duyệt có khớp câu tìm: đưa lên đầu (YouTube hay không trả về kênh nhỏ)
@@ -387,7 +387,7 @@ async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> 
   const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
   const channels = await src.channels(trustedIds);
   const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
-  const videos = [...(await src.videos(perChannel.flat())).values()].filter((v) => v.embeddable !== false);
+  const videos = [...(await src.videos(perChannel.flat())).values()].filter((v) => v.embeddable !== false && !isShort(v));
   const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
   return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
