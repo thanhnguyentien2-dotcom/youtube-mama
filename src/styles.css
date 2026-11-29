@@ -272,3 +272,15 @@ body:has(.actbar) .demobar { bottom: calc(92px + env(safe-area-inset-bottom)); }
 body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 @media (min-width: 760px) { body:has(.admin) .demobar { bottom: calc(10px + env(safe-area-inset-bottom)); } }
 @media (min-width: 700px) { body:has(.actbar) .demobar { bottom: calc(10px + env(safe-area-inset-bottom)); } }
+.sugg { margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--card); }
+.sugg summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.sugg[open] { padding-bottom: 8px; }
+.sgroup .lbl { margin-top: 8px; }
+.vet { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.vet.ok { background: var(--ok); color: var(--ok-ink); }
+.vet.bad { background: var(--warn); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+.vet ul { margin: 4px 0 0; padding-left: 18px; }
+.pv { color: inherit; text-decoration: none; }
+.big-note { font-size: 19px; margin-top: 18px; }
+.big-note strong { display: block; font-size: 22px; margin-bottom: 6px; }
+.big-note p { margin: 0; }

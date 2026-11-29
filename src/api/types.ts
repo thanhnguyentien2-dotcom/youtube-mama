@@ -8,7 +8,14 @@ export type Unsub = () => void;
 export type PushState = 'on' | 'off' | 'denied' | 'unsupported' | 'need-install';
 
 export interface Feed { videos: VideoItem[]; categories: string[]; childName: string }
-export interface SearchResult { videos: VideoItem[]; hiddenCount: number }
+export interface SearchResult {
+  videos: VideoItem[];
+  /** Video bị ẩn vì có dấu hiệu lừa đảo / tà giáo */
+  hiddenCount: number;
+  /** Video về đức tin / sức khỏe / thời sự từ kênh con chưa duyệt, đã ẩn */
+  unapprovedCount?: number;
+  unapprovedTopics?: string[];
+}
 export interface ChannelPreview { channel: ChannelInfo; videos: VideoItem[] }
 
 export interface Api {

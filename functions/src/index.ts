@@ -10,6 +10,7 @@ import {
   type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
+import { enabledStrictTopics, matchesQuery, strictTopicFor, topicLabel, type StrictTopic } from '../../shared/topics.ts';
 import { demoData } from '../../shared/demo.ts';
 import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
@@ -105,11 +106,14 @@ async function reportCounts(channelIds: string[]): Promise<Map<string, number>> 
   return new Map(snaps.map((s) => [s.id, (s.get('families') as string[] | undefined)?.length ?? 0]));
 }
 
-async function assess(src: Source, videos: VideoInfo[], ctx: FamilyCtx, useLlm = true): Promise<VideoItem[]> {
+/**
+ * @param ignoreTrust chấm như kênh lạ dù con đã duyệt (dùng khi con xem trước một kênh)
+ */
+async function assess(src: Source, videos: VideoInfo[], ctx: FamilyCtx, useLlm = true, ignoreTrust = false): Promise<VideoItem[]> {
   const chIds = [...new Set(videos.map((v) => v.channelId))];
   const [channels, reports] = await Promise.all([src.channels(chIds), reportCounts(chIds)]);
   const rc = (id: string) => ({
-    trusted: new Set(ctx.trusted.keys()), blocked: ctx.blocked,
+    trusted: ignoreTrust ? new Set<string>() : new Set(ctx.trusted.keys()), blocked: ctx.blocked,
     keywords: ctx.family.keywords?.length ? ctx.family.keywords : DEFAULT_KEYWORDS,
     reportCount: reports.get(id) ?? 0,
   });
@@ -240,13 +244,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     return singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
       const ctx = await familyCtx(c.familyId);
-      const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
-      const channels = await src.channels(trustedIds);
-      const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
-      const ids = perChannel.flat();
-      const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false);
-      const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
-      items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      const items = await trustedVideos(src, ctx);
       return {
         videos: items.slice(0, 80),
         categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
@@ -315,7 +313,8 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh này.');
     const ids = await src.uploads(ch, 6);
     const ctx = await familyCtx(c.familyId);
-    const videos = await assess(src, [...(await src.videos(ids)).values()], ctx, false);
+    // Con duyệt kênh: cho AI xem qua vài video mới để phát hiện tà giáo, giật tít trước khi thêm
+    const videos = await assess(src, [...(await src.videos(ids)).values()], ctx, true, true);
     return { channel: ch, videos };
   },
 
@@ -370,9 +369,49 @@ async function runSearch(c: Caller, q: string) {
   const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
   const vmap = await src.videos(ids);
   const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
-  const items = await assess(src, videos, ctx, true);
+  // Chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): chỉ giữ video của kênh con đã duyệt, không tốn lượt AI cho phần bị ẩn
+  const strict = enabledStrictTopics(ctx.family.settings);
+  const isTrusted = (v: VideoInfo) => ctx.trusted.has(v.channelId) && !ctx.blocked.has(v.channelId);
+  const strictHit = new Map<string, StrictTopic>();
+  for (const v of videos) {
+    const t = isTrusted(v) ? undefined : strictTopicFor(q, v, strict);
+    if (t) strictHit.set(v.id, t);
+  }
+  const [items, fromTrusted] = await Promise.all([
+    assess(src, videos.filter((v) => !strictHit.has(v.id)), ctx, true),
+    // Video mới của kênh con đã duyệt có khớp câu tìm: đưa lên đầu (YouTube hay không trả về kênh nhỏ)
+    trustedVideos(src, ctx).then((list) => list.filter((v) => matchesQuery(q, v))).catch(() => [] as VideoItem[]),
+  ]);
   const visible = items.filter((v) => v.risk.level !== 'HIDE');
-  return { videos: visible, hiddenCount: items.length - visible.length, demo: src.demo };
+  const seen = new Set(visible.map((v) => v.id));
+  const merged = [...fromTrusted.filter((v) => !seen.has(v.id)), ...visible].slice(0, 40);
+  const topics = [...new Set(strictHit.values())].map(topicLabel);
+  return {
+    videos: merged,
+    hiddenCount: items.length - visible.length,
+    unapprovedCount: strictHit.size,
+    unapprovedTopics: topics,
+    demo: src.demo,
+  };
+}
+
+/** Video mới của các kênh con đã duyệt (trang chủ của mẹ). Thông tin kênh / video đều được đệm nên gọi lại rẻ. */
+async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> {
+  const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
+  const channels = await src.channels(trustedIds);
+  const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
+  const videos = [...(await src.videos(perChannel.flat())).values()].filter((v) => v.embeddable !== false);
+  const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
+  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+
+/** Mẹ mở video kênh lạ thuộc chủ đề nhạy cảm: ẩn, mẹ có thể bấm "Hỏi con". */
+function strictHide(item: VideoItem, ctx: FamilyCtx): VideoItem {
+  if (item.risk.level === 'TRUSTED' || item.risk.level === 'HIDE') return item;
+  const t = strictTopicFor('', item, enabledStrictTopics(ctx.family.settings));
+  if (!t) return item;
+  return { ...item, risk: { level: 'HIDE', score: item.risk.score, topic: topicLabel(t),
+    reasons: [`Video về ${topicLabel(t).toLowerCase()} từ kênh con chưa duyệt`, ...item.risk.reasons] } };
 }
 
 async function runWatch(c: Caller, id: string) {
@@ -380,7 +419,11 @@ async function runWatch(c: Caller, id: string) {
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
-  const [item] = await assess(src, [v], ctx, true);
+  const [scored] = await assess(src, [v], ctx, true);
+  // Con đã trả lời "An toàn" cho video này thì mẹ xem được dù kênh chưa duyệt
+  const okByChild = c.role === 'mom' && scored.risk.level !== 'HIDE' && !(await fam(c.familyId).collection('questions')
+    .where('videoId', '==', id).where('status', '==', 'safe').limit(1).get()).empty;
+  const item = c.role === 'mom' && !okByChild ? strictHide(scored, ctx) : scored;
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
     const hist = fam(c.familyId).collection('history');
     const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();

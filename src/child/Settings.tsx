@@ -5,6 +5,7 @@ import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
 import { toast } from '../lib/toast.ts';
 import { replace } from '../lib/router.ts';
+import { enabledStrictTopics, STRICT_TOPICS } from '../../shared/topics.ts';
 
 export function Settings() {
   const { api, session, setSession } = useApp();
@@ -13,6 +14,7 @@ export function Settings() {
   return (
     <>
       <LinkDevice />
+      <StrictTopics fam={fam} />
       <Notifications fam={fam} />
       <General fam={fam} />
       <section class="asec">
@@ -164,6 +166,27 @@ function General({ fam }: { fam: Family }) {
         <input placeholder="Thêm chủ đề, ví dụ: Phật pháp" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
         <button class="btn">Thêm</button>
       </form>
+    </section>
+  );
+}
+
+/** Chủ đề nhạy cảm: khi mẹ tìm, chỉ hiện video của kênh con đã duyệt. */
+function StrictTopics({ fam }: { fam: Family }) {
+  const { api } = useApp();
+  const on = enabledStrictTopics(fam.settings);
+  const toggle = (k: string, checked: boolean) => api.updateFamily({
+    settings: { ...fam.settings, strictTopics: STRICT_TOPICS.map((t) => t.key).filter((x) => (x === k ? checked : on.includes(x))) },
+  }).catch((e) => toast(e.message));
+  return (
+    <section class="asec">
+      <h2>Chỉ kênh con đã duyệt</h2>
+      <p class="muted">Khi mẹ tìm về những chủ đề này, video từ kênh con chưa duyệt sẽ bị ẩn. Mẹ vẫn bấm “Hỏi con” được; con trả lời “An toàn” thì mẹ xem được video đó.</p>
+      {STRICT_TOPICS.map((t) => (
+        <label key={t.key} class="check">
+          <input type="checkbox" checked={on.includes(t.key)} onChange={(e) => toggle(t.key, (e.target as HTMLInputElement).checked)} />
+          <span><b>{t.label}</b> <span class="muted">· {t.hint}</span></span>
+        </label>
+      ))}
     </section>
   );
 }

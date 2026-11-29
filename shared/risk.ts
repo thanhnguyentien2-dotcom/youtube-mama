@@ -23,6 +23,18 @@ export function uppercaseRatio(title: string): number {
   return upper / letters.length;
 }
 
+const JUNK = [
+  'tổng tài', 'xuyên không', 'trọng sinh', 'hào môn', 'thiếu gia', 'nữ cường', 'cô vợ bé nhỏ', 'vợ yêu của',
+  'cưới trước yêu sau', 'ngược luyến', 'sủng ngọt', 'đoản văn', 'review phim', 'tóm tắt phim', 'tóm tắt truyện',
+  'phim ngắn trung quốc', 'phim tàu', 'phim ngắn hay', 'truyện ngôn tình', 'ngôn tình', 'full bộ', 'trọn bộ phim ngắn',
+];
+
+/** Chữ đầu tiên khớp danh sách phim ngắn / tóm tắt phim giật tít, nếu có. */
+export function junkDrama(text: string): string | undefined {
+  const t = norm(text);
+  return JUNK.find((k) => t.includes(k));
+}
+
 /** Điểm từ các quy tắc (chưa có AI). Trả null nếu đã quyết định TRUSTED/HIDE theo danh sách. */
 export function scoreVideo(
   v: VideoInfo,
@@ -38,6 +50,12 @@ export function scoreVideo(
   }
   if (ctx.trusted.has(v.channelId)) {
     return { level: 'TRUSTED', score: 0, reasons: ['Kênh này con đã chọn'] };
+  }
+
+  // Phim ngắn "tổng tài", tóm tắt phim Tàu đọc bằng AI, truyện giật tít: ẩn hẳn
+  const junk = junkDrama(`${v.title}\n${v.description.slice(0, 300)}`);
+  if (junk || llm?.junk_drama) {
+    return { level: 'HIDE', score: 99, reasons: ['Phim ngắn kiểu "tổng tài", tóm tắt phim / truyện giật tít, thường làm bằng AI' + (junk ? ` (có chữ "${junk}")` : '')] };
   }
 
   const now = ctx.now ?? Date.now();
@@ -75,19 +93,28 @@ export function scoreVideo(
   if (uppercaseRatio(v.title) > 0.6) {
     score += 1;
     reasons.push('Tiêu đề viết hoa gần hết, kiểu giật gân');
+  } else if (/!{2,}|\?!|[🔥😱⚠️‼❗🆘]/u.test(v.title)) {
+    score += 1;
+    reasons.push('Tiêu đề kiểu câu view, giật tít');
   }
 
   if (llm) {
     let ai = 0;
-    const add = (flag: boolean, text: string) => {
-      if (flag && ai < 4) { ai += 2; reasons.push(text); }
+    const add = (flag: boolean | undefined, text: string, pts = 2) => {
+      if (flag && ai < 4) { ai += pts; reasons.push(text); }
     };
     add(llm.health_misinfo, 'AI kiểm tra thấy có dấu hiệu thông tin sức khỏe sai lệch');
     add(llm.sales_scam, 'AI kiểm tra thấy có dấu hiệu lừa bán hàng');
     add(llm.sensational_fake_news, 'AI kiểm tra thấy có dấu hiệu tin giật gân, tin giả');
     add(llm.ai_generated, 'Có dấu hiệu giọng đọc hoặc hình ảnh làm bằng AI');
+    add(llm.clickbait, 'AI kiểm tra thấy tiêu đề có dấu hiệu câu view, giật tít', 1);
     score += ai;
-    if (ai > 0 && llm.reason_vi) reasons.push(`Nhận xét: ${llm.reason_vi.trim()}`);
+    // Tà giáo nặng nhất, tính riêng ngoài trần 4 điểm: riêng dấu hiệu này đã cảnh báo, thêm một dấu hiệu nữa là ẩn
+    if (llm.heresy) {
+      score += 4;
+      reasons.push('AI kiểm tra thấy có dấu hiệu giáo lý lạ, không theo Kinh Thánh (có thể là tà giáo)');
+    }
+    if ((ai > 0 || llm.heresy) && llm.reason_vi) reasons.push(`Nhận xét: ${llm.reason_vi.trim()}`);
   }
 
   if (v.synthetic) {

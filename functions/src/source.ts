@@ -39,6 +39,7 @@ export function youtubeSource(key: string): Source {
     thumb: c.snippet?.thumbnails?.medium?.url ?? c.snippet?.thumbnails?.default?.url,
     publishedAt: c.snippet?.publishedAt,
     videoCount: c.statistics?.videoCount != null ? Number(c.statistics.videoCount) : undefined,
+    subscriberCount: c.statistics?.hiddenSubscriberCount || c.statistics?.subscriberCount == null ? undefined : Number(c.statistics.subscriberCount),
     uploadsPlaylistId: c.contentDetails?.relatedPlaylists?.uploads,
   });
 

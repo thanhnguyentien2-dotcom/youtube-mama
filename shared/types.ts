@@ -7,6 +7,8 @@ export interface Risk {
   score: number;
   /** Lý do bằng tiếng Việt dễ hiểu, luôn dùng "có dấu hiệu", không khẳng định chắc chắn. */
   reasons: string[];
+  /** Bị ẩn vì thuộc chủ đề nhạy cảm (đức tin / sức khỏe / thời sự) mà kênh con chưa duyệt */
+  topic?: string;
 }
 
 export interface ChannelInfo {
@@ -17,6 +19,8 @@ export interface ChannelInfo {
   /** ISO time kênh được lập */
   publishedAt?: string;
   videoCount?: number;
+  /** Số người đăng ký (YouTube làm tròn); không có nếu kênh ẩn */
+  subscriberCount?: number;
   uploadsPlaylistId?: string;
 }
 
@@ -45,6 +49,12 @@ export interface LlmVerdict {
   sales_scam: boolean;
   sensational_fake_news: boolean;
   ai_generated: boolean;
+  /** Có dấu hiệu giáo lý lạ, tà giáo, tiên tri giả, dâng tiền đổi phép lạ */
+  heresy?: boolean;
+  /** Tiêu đề / ảnh câu view, giật tít */
+  clickbait?: boolean;
+  /** Phim ngắn "tổng tài", tóm tắt phim Tàu đọc bằng AI, truyện giật tít */
+  junk_drama?: boolean;
   reason_vi: string;
 }
 
@@ -100,6 +110,8 @@ export interface BlockedChannel {
 export interface FamilySettings {
   notifyOnWarn: boolean;
   notifyOnAsk: boolean;
+  /** Chủ đề nhạy cảm chỉ xem từ kênh con đã duyệt: 'faith' | 'health' | 'news' */
+  strictTopics?: string[];
 }
 
 export interface Family {
@@ -123,8 +135,13 @@ export const DEFAULT_KEYWORDS = [
   'bác sĩ tiết lộ', 'bỏ thuốc', 'không cần thuốc', 'chữa khỏi', 'khỏi hẳn', 'thần dược',
   'bài thuốc gia truyền', 'sự thật bị che giấu', 'chấn động', 'tin khẩn', 'hiệu quả 100%',
   'chỉ cần uống', 'lá này', 'nước này', 'đừng tin bác sĩ',
+  // Câu view, giật tít
+  'cực sốc', 'sốc nặng', 'sự thật kinh hoàng', 'rúng động', 'không thể tin nổi', 'xem ngay kẻo', 'bị xóa ngay',
+  // Giáo lý lạ, tà giáo (Hội Thánh Tin Lành Việt Nam đã cảnh báo)
+  'đức chúa trời mẹ', 'hội thánh của đức chúa trời', 'ahn sahng hong', 'an sang hồng', 'tân thiên địa', 'shincheonji',
+  'ngày tận thế là', 'dâng tiền để', 'gieo hạt giống tài chính', 'nhận phép lạ ngay', 'chữa lành 100%',
 ];
 
-export const DEFAULT_CATEGORIES = ['Thời sự', 'Nấu ăn', 'Sức khỏe', 'Ca nhạc'];
+export const DEFAULT_CATEGORIES = ['Bài giảng', 'Thánh ca', 'Sức khỏe', 'Thời sự', 'Nấu ăn'];
 
-export const DEFAULT_SETTINGS: FamilySettings = { notifyOnWarn: true, notifyOnAsk: true };
+export const DEFAULT_SETTINGS: FamilySettings = { notifyOnWarn: true, notifyOnAsk: true, strictTopics: ['faith', 'health', 'news'] };

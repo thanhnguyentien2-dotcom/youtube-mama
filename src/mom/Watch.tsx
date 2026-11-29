@@ -37,11 +37,15 @@ export function MomWatch({ id }: { id: string }) {
           <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
         ) : v.risk.level === 'HIDE' ? (
           <>
-            <div class="alert"><strong>⚠ Video này đã bị ẩn để mẹ không phải xem</strong>
-              <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-              <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
+            <div class={v.risk.topic ? 'note info big-note' : 'alert'}><strong>{v.risk.topic ? `Kênh này con chưa duyệt` : '⚠ Video này đã bị ẩn để mẹ không phải xem'}</strong>
+              {!v.risk.topic && <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+              <p>{v.risk.topic ? 'Video về ' + v.risk.topic.toLowerCase() + ' mẹ chỉ xem từ kênh con đã chọn. Muốn xem, mẹ bấm “Hỏi con”.' : 'Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.'}</p>
             </div>
-            <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>
+            {v.risk.topic ? (
+              <div class="actbar">
+                <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
+              </div>
+            ) : <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>}
           </>
         ) : (
           <>

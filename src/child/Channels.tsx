@@ -5,6 +5,7 @@ import { useApp, useLive } from '../lib/ctx.ts';
 import { toast } from '../lib/toast.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { TopicPicker } from './TopicPicker.tsx';
+import { CHANNEL_SUGGESTIONS } from './suggestions.ts';
 
 const ALL = 'Tất cả';
 const NONE = 'Chưa có chủ đề';
@@ -26,7 +27,7 @@ export function Channels() {
     <>
       <h2>Thêm kênh tin cậy</h2>
       <p class="muted">Video mới của các kênh này hiện ở trang chủ của mẹ, kèm dấu tích xanh. Một kênh có thể thuộc nhiều chủ đề.</p>
-      <ChannelPicker>
+      <ChannelPicker suggestions={CHANNEL_SUGGESTIONS}>
         {(p, reset) => <AddChannel key={p.channel.id} p={p} cats={cats} existing={list.find((t) => t.id === p.channel.id)} done={reset} />}
       </ChannelPicker>
 
