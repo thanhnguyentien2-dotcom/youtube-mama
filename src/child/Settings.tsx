@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Family, LinkedDevice } from '../../shared/types.ts';
+import type { Family, LinkedDevice, TrustedChannel } from '../../shared/types.ts';
 import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
@@ -116,10 +116,30 @@ function Notifications({ fam }: { fam: Family }) {
 
 function General({ fam }: { fam: Family }) {
   const { api } = useApp();
+  const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
   const [name, setName] = useState(fam.childName);
   const [cat, setCat] = useState('');
   const cats = fam.categories ?? [];
-  const saveCats = (list: string[]) => api.updateFamily({ categories: [...new Set(list.map((c) => c.trim()).filter(Boolean))].slice(0, 20) });
+  const clean = (list: string[]) => [...new Set(list.map((c) => c.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+  const saveCats = (list: string[]) => api.updateFamily({ categories: clean(list) }).catch((e) => toast(e.message));
+  // Đổi tên / xoá chủ đề thì cập nhật luôn các kênh đang dùng chủ đề đó
+  const syncChannels = async (from: string, to?: string) => {
+    const hit = (trusted ?? []).filter((t) => t.categories.includes(from));
+    await Promise.all(hit.map((t) => api.setTrustedCategories(t.id,
+      clean(t.categories.flatMap((c) => (c === from ? (to ? [to] : []) : [c]))))));
+  };
+  const used = (c: string) => (trusted ?? []).filter((t) => t.categories.includes(c)).length;
+  const rename = async (c: string) => {
+    const n = prompt(`Đổi tên chủ đề “${c}” thành:`, c)?.trim().slice(0, 40);
+    if (!n || n === c) return;
+    try { await saveCats(cats.map((x) => (x === c ? n : x))); await syncChannels(c, n); toast('Đã đổi tên chủ đề.'); } catch (e: any) { toast(e.message); }
+  };
+  const remove = async (c: string) => {
+    const k = used(c);
+    if (!confirm(`Xoá chủ đề “${c}”?${k ? ` ${k} kênh đang dùng chủ đề này sẽ được bỏ chủ đề đó.` : ''}`)) return;
+    try { await saveCats(cats.filter((x) => x !== c)); await syncChannels(c); } catch (e: any) { toast(e.message); }
+  };
+  const move = (i: number) => { const a = [...cats]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCats(a); };
   return (
     <section class="asec">
       <h2>Chung</h2>
@@ -129,15 +149,17 @@ function General({ fam }: { fam: Family }) {
         <button class="btn">Lưu</button>
       </form>
       <label class="lbl">Chủ đề trên trang chủ của mẹ</label>
-      <div class="kwlist">
+      <p class="muted">Thứ tự ở đây là thứ tự mẹ thấy. Chủ đề chưa có video sẽ tự ẩn với mẹ.</p>
+      <ul class="catlist">
         {cats.map((c, i) => (
-          <span key={c} class="kw">
-            {i > 0 && <button aria-label={`Đưa ${c} lên trước`} onClick={() => { const a = [...cats]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveCats(a); }}>‹</button>}
-            {c}
-            <button aria-label={`Xoá ${c}`} onClick={() => confirm(`Xoá chủ đề “${c}”?`) && saveCats(cats.filter((x) => x !== c))}>×</button>
-          </span>
+          <li key={c}>
+            <span class="cname">{c}<span class="muted"> · {used(c)} kênh</span></span>
+            <button class="ibtn" disabled={i === 0} aria-label={`Đưa ${c} lên trước`} onClick={() => move(i)}>↑</button>
+            <button class="ibtn" aria-label={`Đổi tên ${c}`} onClick={() => rename(c)}>✎</button>
+            <button class="ibtn" aria-label={`Xoá ${c}`} onClick={() => remove(c)}>×</button>
+          </li>
         ))}
-      </div>
+      </ul>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (cat.trim()) { saveCats([...cats, cat]); setCat(''); } }}>
         <input placeholder="Thêm chủ đề, ví dụ: Phật pháp" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
         <button class="btn">Thêm</button>

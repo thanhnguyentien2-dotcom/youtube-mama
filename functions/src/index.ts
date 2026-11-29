@@ -6,7 +6,7 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import { defineSecret } from 'firebase-functions/params';
 import { randomInt } from 'node:crypto';
 import {
-  DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS,
+  channelCategories, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
@@ -73,6 +73,12 @@ const idOf = (v: unknown, max = 128) => {
   if (!/^[\w-]+$/.test(s)) throw new HttpsError('invalid-argument', 'Mã không đúng.');
   return s;
 };
+/** Danh sách chủ đề con gửi lên: chuỗi ngắn, không trùng, tối đa MAX_CATEGORIES_PER_CHANNEL. */
+const categoriesOf = (v: unknown): string[] => {
+  const list = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).slice(0, 50)
+    .filter((c): c is string => typeof c === 'string').map((c) => c.trim().slice(0, 40)).filter(Boolean);
+  return [...new Set(list)].slice(0, MAX_CATEGORIES_PER_CHANNEL);
+};
 const videoIdOf = (v: unknown) => {
   const s = str(v, 20);
   if (!/^[\w-]{5,20}$/.test(s)) throw new HttpsError('invalid-argument', 'Mã video không đúng.');
@@ -80,14 +86,14 @@ const videoIdOf = (v: unknown) => {
 };
 
 // ---------- Chấm điểm một loạt video theo cấu hình của gia đình ----------
-interface FamilyCtx { family: Family; trusted: Map<string, { category: string }>; blocked: Set<string> }
+interface FamilyCtx { family: Family; trusted: Map<string, { categories: string[] }>; blocked: Set<string> }
 
 async function familyCtx(fid: string): Promise<FamilyCtx> {
   const [f, t, b] = await Promise.all([fam(fid).get(), fam(fid).collection('trusted').get(), fam(fid).collection('blocked').get()]);
   if (!f.exists) throw new HttpsError('not-found', 'Không tìm thấy gia đình.');
   return {
     family: { id: f.id, ...(f.data() as Omit<Family, 'id'>) },
-    trusted: new Map(t.docs.map((d) => [d.id, { category: d.get('category') as string }])),
+    trusted: new Map(t.docs.map((d) => [d.id, { categories: channelCategories(d.data()) }])),
     blocked: new Set(b.docs.map((d) => d.id)),
   };
 }
@@ -111,7 +117,7 @@ async function assess(src: Source, videos: VideoInfo[], ctx: FamilyCtx, useLlm =
   const llm = useLlm ? await analyze(first.filter((x) => needsLlm(x.r)).map((x) => x.v), geminiKey()) : new Map();
   return first.map(({ v, ch, r }) => {
     const risk = llm.has(v.id) ? scoreVideo(v, ch, rc(v.channelId), llm.get(v.id)) : r;
-    return { ...v, category: ctx.trusted.get(v.channelId)?.category, risk };
+    return { ...v, categories: ctx.trusted.get(v.channelId)?.categories, risk };
   });
 }
 
@@ -138,7 +144,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       // Chế độ mẫu: thêm sẵn vài kênh tin cậy để thấy giao diện
       if (getSource().demo) {
         for (const c of demoData().channels.filter((c) => c.trustedByDefault)) {
-          batch.set(ref.collection('trusted').doc(c.id), { title: c.title, handle: c.handle, category: c.category, addedAt: Date.now() });
+          batch.set(ref.collection('trusted').doc(c.id), { title: c.title, handle: c.handle, categories: c.categories ?? [], addedAt: Date.now() });
         }
       }
       await batch.commit();
@@ -316,7 +322,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async addTrusted(req) {
     const c = await caller(req, 'child');
     const id = idOf(req.data?.channelId, 64);
-    const category = str(req.data?.category ?? 'Khác', 40);
+    const categories = categoriesOf(req.data?.categories ?? req.data?.category);
     const count = await fam(c.familyId).collection('trusted').count().get();
     if (count.data().count >= MAX_TRUSTED_CHANNELS) {
       throw new HttpsError('resource-exhausted', `Chỉ thêm được tối đa ${MAX_TRUSTED_CHANNELS} kênh tin cậy.`);
@@ -324,7 +330,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const ch = (await getSource().channels([id])).get(id);
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh.');
     const batch = db.batch();
-    batch.set(fam(c.familyId).collection('trusted').doc(id), { title: ch.title, handle: ch.handle, thumb: ch.thumb, category, addedAt: Date.now() });
+    batch.set(fam(c.familyId).collection('trusted').doc(id), { title: ch.title, handle: ch.handle, thumb: ch.thumb, categories, addedAt: Date.now() });
     batch.delete(fam(c.familyId).collection('blocked').doc(id));
     await batch.commit();
     return { ok: true };

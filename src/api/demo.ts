@@ -3,7 +3,7 @@
 import { demoData, demoSearch } from '../../shared/demo.ts';
 import { scoreVideo } from '../../shared/risk.ts';
 import {
-  DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS,
+  channelCategories, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type BlockedChannel, type ChannelInfo, type Family, type HistoryEntry, type LinkedDevice, type Question,
   type TrustedChannel, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
@@ -31,7 +31,7 @@ export function demoApi(): Api {
   const fresh = (): State => ({
     role: 'none',
     family: { id: 'demo', childUid: 'demo', childName: 'Con', categories: DEFAULT_CATEGORIES, keywords: DEFAULT_KEYWORDS, settings: DEFAULT_SETTINGS, createdAt: Date.now() },
-    trusted: channels.filter((c) => c.trustedByDefault).map((c) => ({ id: c.id, title: c.title, handle: c.handle, category: c.category!, addedAt: Date.now() })),
+    trusted: channels.filter((c) => c.trustedByDefault).map((c) => ({ id: c.id, title: c.title, handle: c.handle, categories: c.categories ?? [], addedAt: Date.now() })),
     blocked: [],
     questions: [],
     history: [],
@@ -39,7 +39,13 @@ export function demoApi(): Api {
   });
 
   let s: State;
-  try { s = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { s = fresh(); }
+  // Dữ liệu cũ lưu một chủ đề / kênh: đổi sang danh sách chủ đề
+  const load = (raw: string | null): State => {
+    const st: State = { ...fresh(), ...JSON.parse(raw || '{}') };
+    st.trusted = st.trusted.map((t) => ({ ...t, categories: channelCategories(t), category: undefined }));
+    return st;
+  };
+  try { s = load(localStorage.getItem(KEY)); } catch { s = fresh(); }
   const subs = new Set<() => void>();
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* bộ nhớ bị chặn: vẫn chạy trong phiên này */ }
@@ -48,7 +54,7 @@ export function demoApi(): Api {
   // Đồng bộ giữa 2 tab (một tab vai mẹ, một tab vai con)
   addEventListener('storage', (e: StorageEvent) => {
     if (e.key !== KEY) return;
-    try { s = { ...fresh(), ...JSON.parse(e.newValue || '{}') }; subs.forEach((f) => f()); } catch { /* bỏ qua */ }
+    try { s = load(e.newValue); subs.forEach((f) => f()); } catch { /* bỏ qua */ }
   });
   const watchState = <T,>(pick: () => T, cb: (v: T) => void) => {
     const f = () => cb(pick());
@@ -61,7 +67,7 @@ export function demoApi(): Api {
     const risk = scoreVideo(v, chMap.get(v.channelId), {
       trusted, blocked: new Set(s.blocked.map((b) => b.id)), keywords: s.family.keywords, reportCount: 0,
     });
-    return { ...v, category: s.trusted.find((t) => t.id === v.channelId)?.category, risk };
+    return { ...v, categories: s.trusted.find((t) => t.id === v.channelId)?.categories, risk };
   };
   const findVideo = (id: string) => videos.find((v) => v.id === id);
 
@@ -140,14 +146,17 @@ export function demoApi(): Api {
       if (!ch) throw new Error('Không tìm thấy kênh này. Ở chế độ dùng thử, hãy thử @bepnhalan, @meohaycuocsong hoặc @suckhoevang247.');
       return { channel: ch, videos: videos.filter((v) => v.channelId === ch.id).map(assess).slice(0, 6) };
     },
-    async addTrusted(id, category) {
+    async addTrusted(id, categories) {
       const ch = chMap.get(id);
       if (!ch) return;
       s.blocked = s.blocked.filter((b) => b.id !== id);
-      s.trusted = [...s.trusted.filter((t) => t.id !== id), { id, title: ch.title, handle: ch.handle, category, addedAt: Date.now() }];
+      s.trusted = [...s.trusted.filter((t) => t.id !== id), { id, title: ch.title, handle: ch.handle, categories: categories.slice(0, MAX_CATEGORIES_PER_CHANNEL), addedAt: Date.now() }];
       save();
     },
-    setTrustedCategory: async (id, category) => { s.trusted = s.trusted.map((t) => (t.id === id ? { ...t, category } : t)); save(); },
+    setTrustedCategories: async (id, categories) => {
+      s.trusted = s.trusted.map((t) => (t.id === id ? { ...t, categories: categories.slice(0, MAX_CATEGORIES_PER_CHANNEL) } : t));
+      save();
+    },
     removeTrusted: async (id) => { s.trusted = s.trusted.filter((t) => t.id !== id); save(); },
     block: async (id) => { blockLocal(id); save(); },
     unblock: async (id) => { s.blocked = s.blocked.filter((b) => b.id !== id); save(); },

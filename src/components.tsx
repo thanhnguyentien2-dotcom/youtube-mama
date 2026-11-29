@@ -8,7 +8,7 @@ import { remember } from './lib/ctx.ts';
 import { isIOS, isStandalone } from './lib/device.ts';
 import { toast } from './lib/toast.ts';
 
-export function SpeakButton({ text, class: cls = 'big sec' }: { text: string; class?: string }) {
+export function SpeakButton({ text, class: cls = 'big sec', label = '🔊 Đọc cho mẹ nghe' }: { text: string; class?: string; label?: string }) {
   const [on, setOn] = useState(false);
   useEffect(() => () => stopSpeaking(), []);
   if (!canSpeak()) return null;
@@ -17,14 +17,35 @@ export function SpeakButton({ text, class: cls = 'big sec' }: { text: string; cl
     if (speak(text, () => setOn(false))) setOn(true);
     else toast('Máy này chưa đọc được tiếng Việt.');
   };
-  return <button class={cls} onClick={click} aria-pressed={on}>{on ? '■ Dừng đọc' : '🔊 Đọc cho mẹ nghe'}</button>;
+  return <button class={cls} onClick={click} aria-pressed={on}>{on ? '■ Dừng đọc' : label}</button>;
 }
 
+/** Dấu tích xanh nhỏ "Con đã duyệt" (thay cho dòng chữ dài). */
+export function ApprovedMark({ class: cls = '' }: { class?: string }) {
+  return (
+    <span class={'okmark ' + cls} role="img" aria-label="Con đã duyệt" title="Con đã duyệt">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
+    </span>
+  );
+}
+
+/** Nhãn trên ảnh video: chỉ hiện khi cần mẹ để ý. Kênh con đã duyệt dùng dấu tích xanh nhỏ. */
 export function RiskBadge({ risk }: { risk: Risk }) {
-  if (risk.level === 'TRUSTED') return <span class="badge b-ok">✓ Con đã duyệt</span>;
+  if (risk.level === 'TRUSTED') return <ApprovedMark class="on-thumb" />;
   if (risk.level === 'WARN') return <span class="badge b-warn">⚠ Cẩn thận</span>;
   if (risk.level === 'HIDE') return <span class="badge b-hide">Đã ẩn</span>;
   return null;
+}
+
+/** Tên kênh, kèm dấu tích xanh nếu con đã duyệt. */
+export function ChannelLine({ v, time = true }: { v: VideoItem; time?: boolean }) {
+  return (
+    <p class="meta">
+      <span class="chname">{v.channelTitle}</span>
+      {v.risk.level === 'TRUSTED' && <ApprovedMark />}
+      {time && <span class="when"> · {relTime(v.publishedAt)}</span>}
+    </p>
+  );
 }
 
 export function VideoCard({ v }: { v: VideoItem }) {
@@ -33,10 +54,10 @@ export function VideoCard({ v }: { v: VideoItem }) {
     <button class="card" onClick={open}>
       <div class="th">
         <img src={thumbOf(v)} alt="" loading="lazy" />
-        <RiskBadge risk={v.risk} />
+        {v.risk.level !== 'TRUSTED' && <RiskBadge risk={v.risk} />}
       </div>
       <h3>{v.title}</h3>
-      <p class="meta">{v.channelTitle} · {relTime(v.publishedAt)}</p>
+      <ChannelLine v={v} />
     </button>
   );
 }
@@ -46,7 +67,7 @@ export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: strin
   return <div class="grid">{videos.map((v) => <VideoCard key={v.id} v={v} />)}</div>;
 }
 
-export function SearchBox({ initial = '' }: { initial?: string }) {
+export function SearchBox({ initial = '', onBack }: { initial?: string; onBack?: () => void }) {
   const [q, setQ] = useState(initial);
   useEffect(() => setQ(initial), [initial]);
   return (
@@ -55,6 +76,7 @@ export function SearchBox({ initial = '' }: { initial?: string }) {
       (document.activeElement as HTMLElement)?.blur();
       if (q.trim()) navigate('/tim?q=' + encodeURIComponent(q.trim()));
     }}>
+      {onBack && <button type="button" class="sf-back" onClick={onBack} aria-label="Quay lại">←</button>}
       <input type="search" enterKeyHint="search" placeholder="Mẹ muốn xem gì?" aria-label="Mẹ muốn xem gì?"
         value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} autocomplete="off" />
       <button type="submit">Tìm</button>

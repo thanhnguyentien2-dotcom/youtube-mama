@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreVideo, uppercaseRatio } from './risk.ts';
 import { demoData } from './demo.ts';
-import { DEFAULT_KEYWORDS } from './types.ts';
+import { channelCategories, DEFAULT_KEYWORDS, MAX_CATEGORIES_PER_CHANNEL } from './types.ts';
 
 const now = Date.parse('2026-11-29T00:00:00Z');
 const { channels, videos } = demoData(now);
@@ -48,4 +48,11 @@ test('never says certain', () => {
     const r = scoreVideo(x, ch(x.channelId), ctx());
     for (const reason of r.reasons) assert.ok(!/chắc chắn/i.test(reason));
   }
+});
+
+test('kênh có nhiều chủ đề, đọc được cả dữ liệu cũ một chủ đề', () => {
+  assert.deepEqual(channelCategories({ category: 'Nấu ăn' }), ['Nấu ăn']);
+  assert.deepEqual(channelCategories({ categories: ['Nấu ăn', ' Sức khỏe ', 'Nấu ăn', ''], category: 'Cũ' }), ['Nấu ăn', 'Sức khỏe']);
+  assert.deepEqual(channelCategories({}), []);
+  assert.equal(channelCategories({ categories: Array.from({ length: 20 }, (_, i) => 'c' + i) }).length, MAX_CATEGORIES_PER_CHANNEL);
 });

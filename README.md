@@ -3,8 +3,9 @@
 Ứng dụng web cài được lên màn hình chính iPhone (PWA) để mẹ xem YouTube an toàn hơn:
 
 - Trang chủ chỉ có video mới từ những kênh **con đã duyệt**.
-- Khi tìm kiếm, mỗi video được chấm điểm rủi ro: **✓ Con đã duyệt**, **⚠ Cẩn thận**, hoặc bị **ẩn hẳn** nếu có nhiều dấu hiệu lừa đảo hay làm bằng AI.
-- Mỗi lời cảnh báo đều có nút **“Đọc cho mẹ nghe”**.
+- Khi tìm kiếm, mỗi video được chấm điểm rủi ro: kênh con đã duyệt có **dấu tích xanh** cạnh tên kênh, video đáng ngờ có nhãn **⚠ Cẩn thận**, hoặc bị **ẩn hẳn** nếu có nhiều dấu hiệu lừa đảo hay làm bằng AI.
+- Mỗi lời cảnh báo đều có nút **“Nghe”** để máy đọc to cho mẹ.
+- Một kênh có thể thuộc **nhiều chủ đề** (ví dụ vừa Nấu ăn vừa Sức khỏe).
 - Mẹ bấm **“Hỏi con video này”** thì máy của con nhận thông báo. Con trả lời là “An toàn”, “Đừng tin” hoặc “Đừng tin + chặn kênh”.
 
 Bản dùng thử bằng dữ liệu mẫu (GitHub Pages): xem đường link ở mục *About* của repo.

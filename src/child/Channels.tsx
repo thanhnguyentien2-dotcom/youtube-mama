@@ -1,50 +1,106 @@
-import { useState } from 'preact/hooks';
-import type { Family, TrustedChannel } from '../../shared/types.ts';
+import { useEffect, useState } from 'preact/hooks';
+import type { BlockedChannel, Family, TrustedChannel } from '../../shared/types.ts';
+import type { ChannelPreview } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { toast } from '../lib/toast.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
+import { TopicPicker } from './TopicPicker.tsx';
+
+const ALL = 'Tất cả';
+const NONE = 'Chưa có chủ đề';
 
 export function Channels() {
   const { api } = useApp();
   const fam = useLive<Family>((cb) => api.onFamily(cb));
   const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
-  const cats = [...(fam?.categories ?? []), 'Khác'];
-  const [cat, setCat] = useState('');
+  const cats = fam?.categories ?? [];
+  const [filter, setFilter] = useState(ALL);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const list = trusted ?? [];
+  const count = (c: string) => list.filter((t) => (c === NONE ? !t.categories.length : t.categories.includes(c))).length;
+  const filters = [ALL, ...cats.filter((c) => count(c) > 0), ...(count(NONE) ? [NONE] : [])];
+  const shown = list.filter((t) => filter === ALL || (filter === NONE ? !t.categories.length : t.categories.includes(filter)));
 
   return (
     <>
       <h2>Thêm kênh tin cậy</h2>
-      <p class="muted">Video mới của các kênh này hiện ở trang chủ của mẹ, có dấu “✓ Con đã duyệt”.</p>
+      <p class="muted">Video mới của các kênh này hiện ở trang chủ của mẹ, kèm dấu tích xanh. Một kênh có thể thuộc nhiều chủ đề.</p>
       <ChannelPicker>
-        {(p, reset) => (
-          <div class="ainline">
-            <select value={cat || cats[0]} onChange={(e) => setCat((e.target as HTMLSelectElement).value)} aria-label="Chủ đề">
-              {cats.map((c) => <option key={c}>{c}</option>)}
-            </select>
-            <button class="btn ok" onClick={async () => {
-              try { await api.addTrusted(p.channel.id, cat || cats[0]); toast(`Đã thêm “${p.channel.title}”.`); reset(); } catch (e: any) { toast(e.message); }
-            }}>Thêm vào danh sách tin cậy</button>
-          </div>
-        )}
+        {(p, reset) => <AddChannel key={p.channel.id} p={p} cats={cats} existing={list.find((t) => t.id === p.channel.id)} done={reset} />}
       </ChannelPicker>
 
-      <h2>Kênh đang tin cậy ({trusted?.length ?? 0})</h2>
-      {trusted && !trusted.length && <div class="aempty">Chưa có kênh nào. Trang chủ của mẹ sẽ trống cho tới khi con thêm kênh.</div>}
-      <ul class="alist">
-        {trusted?.map((t) => (
+      <h2>Kênh đang tin cậy ({list.length})</h2>
+      {trusted && !list.length && <div class="aempty">Chưa có kênh nào. Trang chủ của mẹ sẽ trống cho tới khi con thêm kênh.</div>}
+      {filters.length > 2 && (
+        <div class="achips" role="group" aria-label="Lọc theo chủ đề">
+          {filters.map((c) => (
+            <button key={c} class="achip" aria-pressed={filter === c} onClick={() => setFilter(c)}>
+              {c} <span>{c === ALL ? list.length : count(c)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <ul class="clist">
+        {shown.map((t) => (
           <li key={t.id}>
-            {t.thumb ? <img class="avatar" src={t.thumb} alt="" /> : <span class="avatar ph">▶</span>}
-            <div>
-              <div class="t">{t.title}</div>
-              <div class="muted">{t.handle}</div>
+            <div class="crow">
+              {t.thumb ? <img class="avatar" src={t.thumb} alt="" /> : <span class="avatar ph">▶</span>}
+              <div class="cinfo">
+                <div class="t">{t.title}</div>
+                <div class="muted">{t.handle}</div>
+              </div>
+              <button class="btn small" aria-expanded={editing === t.id} onClick={() => setEditing(editing === t.id ? null : t.id)}>
+                {editing === t.id ? 'Xong' : 'Sửa'}
+              </button>
             </div>
-            <select value={t.category} aria-label={`Chủ đề của ${t.title}`} onChange={(e) => api.setTrustedCategory(t.id, (e.target as HTMLSelectElement).value)}>
-              {[...new Set([...cats, t.category])].map((c) => <option key={c}>{c}</option>)}
-            </select>
-            <button class="btn small" onClick={() => confirm(`Bỏ “${t.title}” khỏi danh sách tin cậy?`) && api.removeTrusted(t.id)}>Bỏ</button>
+            {editing === t.id ? (
+              <div class="cedit">
+                <TopicPicker all={cats} value={t.categories} label={`Chủ đề của ${t.title}`}
+                  onChange={(v) => api.setTrustedCategories(t.id, v).catch((e) => toast(e.message))} />
+                <button class="btn small danger" onClick={() => confirm(`Bỏ “${t.title}” khỏi danh sách tin cậy?`) && api.removeTrusted(t.id)}>
+                  Bỏ kênh này
+                </button>
+              </div>
+            ) : (
+              <div class="ctags">
+                {t.categories.length ? t.categories.map((c) => <span key={c} class="ctag">{c}</span>) : <span class="muted">Chưa có chủ đề</span>}
+              </div>
+            )}
           </li>
         ))}
       </ul>
     </>
+  );
+}
+
+function AddChannel({ p, cats, existing, done }: { p: ChannelPreview; cats: string[]; existing?: TrustedChannel; done: () => void }) {
+  const { api } = useApp();
+  const blocked = useLive<BlockedChannel[]>((cb) => api.onBlocked(cb));
+  const [picked, setPicked] = useState<string[]>(existing?.categories ?? []);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setPicked(existing?.categories ?? []), [existing?.id]);
+  const isBlocked = blocked?.some((b) => b.id === p.channel.id);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      if (existing) await api.setTrustedCategories(p.channel.id, picked);
+      else await api.addTrusted(p.channel.id, picked);
+      toast(existing ? `Đã lưu chủ đề cho “${p.channel.title}”.` : `Đã thêm “${p.channel.title}”.`);
+      done();
+    } catch (e: any) { toast(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div class="addch">
+      {existing && <p class="okline">✓ Kênh này đã có trong danh sách tin cậy. Con có thể đổi chủ đề.</p>}
+      {isBlocked && <p class="aerr">Kênh này đang bị chặn. Thêm vào danh sách tin cậy sẽ bỏ chặn.</p>}
+      <div class="lbl">Chọn chủ đề (chọn được nhiều)</div>
+      <TopicPicker all={cats} value={picked} onChange={setPicked} label="Chủ đề của kênh" />
+      <button class="btn ok wide" disabled={busy} onClick={save}>
+        {busy ? 'Đang lưu…' : existing ? 'Lưu chủ đề' : picked.length ? `Thêm kênh (${picked.length} chủ đề)` : 'Thêm kênh'}
+      </button>
+    </div>
   );
 }

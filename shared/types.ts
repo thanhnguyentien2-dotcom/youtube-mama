@@ -35,7 +35,8 @@ export interface VideoInfo {
 
 /** Video gửi xuống app, đã kèm mức rủi ro. */
 export interface VideoItem extends VideoInfo {
-  category?: string;
+  /** Các chủ đề của kênh (một kênh có thể thuộc nhiều chủ đề) */
+  categories?: string[];
   risk: Risk;
 }
 
@@ -71,8 +72,21 @@ export interface TrustedChannel {
   title: string;
   handle?: string;
   thumb?: string;
-  category: string;
+  /** Một kênh có thể thuộc nhiều chủ đề, ví dụ vừa "Sức khỏe" vừa "Nấu ăn" */
+  categories: string[];
+  /** Dữ liệu cũ (trước khi có nhiều chủ đề); đọc qua channelCategories() */
+  category?: string;
   addedAt: number;
+}
+
+/** Tối đa số chủ đề cho một kênh */
+export const MAX_CATEGORIES_PER_CHANNEL = 8;
+
+/** Chủ đề của một kênh tin cậy, đọc được cả dữ liệu cũ chỉ có một chủ đề. */
+export function channelCategories(t: { categories?: unknown; category?: unknown }): string[] {
+  const list = Array.isArray(t.categories) ? t.categories : typeof t.category === 'string' && t.category ? [t.category] : [];
+  return [...new Set(list.filter((c): c is string => typeof c === 'string').map((c) => c.trim()).filter(Boolean))]
+    .slice(0, MAX_CATEGORIES_PER_CHANNEL);
 }
 
 export interface BlockedChannel {

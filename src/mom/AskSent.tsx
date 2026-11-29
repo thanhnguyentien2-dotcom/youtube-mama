@@ -1,5 +1,4 @@
 import { navigate, goBack } from '../lib/router.ts';
-import { SpeakButton } from '../components.tsx';
 
 export function AskSent() {
   const text = 'Đã gửi cho con, con sẽ trả lời sớm.';
@@ -14,7 +13,6 @@ export function AskSent() {
           <button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button>
           <button class="big sec" onClick={() => goBack('/')}>Xem tiếp video</button>
         </div>
-        <SpeakButton class="linkish dark" text={text} />
       </main>
     </div>
   );

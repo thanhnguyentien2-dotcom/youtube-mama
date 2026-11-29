@@ -6,12 +6,15 @@ import {
   getRedirectResult, signOut, type User,
 } from 'firebase/auth';
 import {
-  collection, deleteDoc, doc, getDoc, getFirestore, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where,
+  collection, deleteDoc, deleteField, doc, getDoc, getFirestore, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { connectAuthEmulator } from 'firebase/auth';
 import { connectFirestoreEmulator } from 'firebase/firestore';
-import type { Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, BlockedChannel } from '../../shared/types.ts';
+import {
+  channelCategories, MAX_CATEGORIES_PER_CHANNEL,
+  type Family, type HistoryEntry, type LinkedDevice, type Question, type TrustedChannel, type BlockedChannel,
+} from '../../shared/types.ts';
 import type { Api, PushState, Session } from './types.ts';
 import { isIOS, isStandalone } from '../lib/device.ts';
 
@@ -114,13 +117,14 @@ export function firebaseApi(config: FirebaseOptions): Api {
     onFamily: (cb) => onSnapshot(doc(...fam()), (s) => s.exists() && cb({ id: s.id, ...s.data() } as Family)),
     onQuestions: (cb) => onSnapshot(query(collection(...fam('questions')), orderBy('createdAt', 'desc'), limit(60)), (s) => cb(list<Question>(s))),
     onHistory: (cb) => onSnapshot(query(collection(...fam('history')), orderBy('watchedAt', 'desc'), limit(150)), (s) => cb(list<HistoryEntry>(s))),
-    onTrusted: (cb) => onSnapshot(collection(...fam('trusted')), (s) => cb(list<TrustedChannel>(s).sort((a, b) => a.title.localeCompare(b.title, 'vi')))),
+    onTrusted: (cb) => onSnapshot(collection(...fam('trusted')), (s) => cb(list<TrustedChannel>(s).map((t) => ({ ...t, categories: channelCategories(t) })).sort((a, b) => a.title.localeCompare(b.title, 'vi')))),
     onBlocked: (cb) => onSnapshot(collection(...fam('blocked')), (s) => cb(list<BlockedChannel>(s).sort((a, b) => b.blockedAt - a.blockedAt))),
     onDevices: (cb) => onSnapshot(collection(...fam('devices')), (s) => cb(list<LinkedDevice>(s))),
     answer: async (questionId, verdict, block) => { await call('answer', { questionId, verdict, block }); },
     previewChannel: (input) => call('previewChannel', { input }),
-    addTrusted: async (channelId, category) => { await call('addTrusted', { channelId, category }); },
-    setTrustedCategory: (id, category) => updateDoc(doc(...fam('trusted', id)), { category }),
+    addTrusted: async (channelId, categories) => { await call('addTrusted', { channelId, categories }); },
+    setTrustedCategories: (id, categories) =>
+      updateDoc(doc(...fam('trusted', id)), { categories: categories.slice(0, MAX_CATEGORIES_PER_CHANNEL), category: deleteField() }),
     removeTrusted: (id) => deleteDoc(doc(...fam('trusted', id))),
     block: async (channelId) => { await call('block', { channelId }); },
     unblock: async (channelId) => { await call('unblock', { channelId }); },

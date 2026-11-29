@@ -5,14 +5,14 @@ import type { ChannelInfo, VideoInfo } from './types.ts';
 const DAY = 86_400_000;
 const ago = (d: number, now: number) => new Date(now - d * DAY).toISOString();
 
-export interface DemoChannel extends ChannelInfo { category?: string; trustedByDefault?: boolean }
+export interface DemoChannel extends ChannelInfo { categories?: string[]; trustedByDefault?: boolean }
 
 export function demoData(now = Date.now()) {
   const ch: Record<string, DemoChannel> = {
-    a: { id: 'demoA', title: 'Bản tin Tối Nay', handle: '@bantintoinay', publishedAt: ago(3650, now), videoCount: 9000, category: 'Thời sự', trustedByDefault: true },
-    b: { id: 'demoB', title: 'Bếp Nhà Lan', handle: '@bepnhalan', publishedAt: ago(2100, now), videoCount: 640, category: 'Nấu ăn', trustedByDefault: true },
-    c: { id: 'demoC', title: 'Dưỡng Sinh Mỗi Sáng', handle: '@duongsinhmoisang', publishedAt: ago(1500, now), videoCount: 310, category: 'Sức khỏe', trustedByDefault: true },
-    d: { id: 'demoD', title: 'Nhạc Xưa Chọn Lọc', handle: '@nhacxuachonloc', publishedAt: ago(2900, now), videoCount: 1200, category: 'Ca nhạc', trustedByDefault: true },
+    a: { id: 'demoA', title: 'Bản tin Tối Nay', handle: '@bantintoinay', publishedAt: ago(3650, now), videoCount: 9000, categories: ['Thời sự'], trustedByDefault: true },
+    b: { id: 'demoB', title: 'Bếp Nhà Lan', handle: '@bepnhalan', publishedAt: ago(2100, now), videoCount: 640, categories: ['Nấu ăn', 'Sức khỏe'], trustedByDefault: true },
+    c: { id: 'demoC', title: 'Dưỡng Sinh Mỗi Sáng', handle: '@duongsinhmoisang', publishedAt: ago(1500, now), videoCount: 310, categories: ['Sức khỏe'], trustedByDefault: true },
+    d: { id: 'demoD', title: 'Nhạc Xưa Chọn Lọc', handle: '@nhacxuachonloc', publishedAt: ago(2900, now), videoCount: 1200, categories: ['Ca nhạc'], trustedByDefault: true },
     x: { id: 'demoX', title: 'Sức Khỏe Vàng 247', handle: '@suckhoevang247', publishedAt: ago(55, now), videoCount: 410 },
     y: { id: 'demoY', title: 'Tin Nóng Mỗi Giờ', handle: '@tinnongmoigio', publishedAt: ago(90, now), videoCount: 520 },
     z: { id: 'demoZ', title: 'Mẹo Hay Cuộc Sống', handle: '@meohaycuocsong', publishedAt: ago(400, now), videoCount: 150 },
@@ -47,7 +47,7 @@ export function demoSearch(q: string, videos: VideoInfo[], channels: ChannelInfo
   if (!words.length) return [];
   const byId = new Map(channels.map((c) => [c.id, c]));
   return videos.filter((v) => {
-    const hay = `${v.title} ${v.channelTitle} ${(byId.get(v.channelId) as DemoChannel)?.category ?? ''}`.toLowerCase();
+    const hay = `${v.title} ${v.channelTitle} ${(byId.get(v.channelId) as DemoChannel)?.categories?.join(' ') ?? ''}`.toLowerCase();
     return words.some((w) => hay.includes(w));
   });
 }
