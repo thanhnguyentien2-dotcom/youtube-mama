@@ -59,7 +59,7 @@ export function MomWatch({ id }: { id: string }) {
               )}
             </div>
             <h2 class="wtitle">{v.title}</h2>
-            <ChannelLine v={v} />
+            <ChannelLine v={v} link />
             {v.risk.level === 'WARN' && (
               <div class="alert" role="alert">
                 <strong>⚠ Mẹ cẩn thận với video này</strong>

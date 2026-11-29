@@ -122,6 +122,21 @@ export function demoApi(): Api {
       }
       return item;
     },
+    async channelPage(id) {
+      await wait(300);
+      const ch = chMap.get(id);
+      if (!ch) throw new Error('Không tìm thấy kênh này.');
+      const blocked = s.blocked.some((b) => b.id === id);
+      const trusted = !blocked && s.trusted.some((t) => t.id === id);
+      if (blocked) return { channel: ch, trusted, blocked, videos: [], hiddenCount: 0 };
+      const all = videos.filter((v) => v.channelId === id && !isShort(v)).map((v) => assess(v));
+      const visible = all.filter((v) => v.risk.level !== 'HIDE');
+      return {
+        channel: ch, trusted, blocked,
+        videos: markUnapproved(visible, '', enabledStrictTopics(s.family.settings)).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)),
+        hiddenCount: all.length - visible.length,
+      };
+    },
     async ask(id) {
       await wait(400);
       const v = findVideo(id);

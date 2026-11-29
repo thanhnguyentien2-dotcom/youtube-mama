@@ -14,6 +14,7 @@ export interface SearchResult {
   hiddenCount: number;
 }
 export interface ChannelPreview { channel: ChannelInfo; videos: VideoItem[] }
+export interface ChannelPage { channel: ChannelInfo; trusted: boolean; blocked: boolean; videos: VideoItem[]; hiddenCount: number }
 
 export interface Api {
   demo: boolean;
@@ -26,6 +27,7 @@ export interface Api {
   homeFeed(): Promise<Feed>;
   search(q: string): Promise<SearchResult>;
   watch(videoId: string): Promise<VideoItem | null>;
+  channelPage(channelId: string): Promise<ChannelPage>;
   ask(videoId: string): Promise<void>;
   onAnswers(cb: (qs: Question[]) => void): Unsub;
   ackAnswer(questionId: string): Promise<void>;

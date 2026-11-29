@@ -39,10 +39,12 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 /** Tên kênh, kèm dấu tích xanh nếu con đã duyệt. */
-export function ChannelLine({ v, time = true }: { v: VideoItem; time?: boolean }) {
+export function ChannelLine({ v, time = true, link = false }: { v: VideoItem; time?: boolean; link?: boolean }) {
   return (
     <p class="meta">
-      <span class="chname">{v.channelTitle}</span>
+      {link
+        ? <a class="chname chlink" href={'#/kenh/' + encodeURIComponent(v.channelId)}>{v.channelTitle} ›</a>
+        : <span class="chname">{v.channelTitle}</span>}
       {v.risk.level === 'TRUSTED' && <ApprovedMark />}
       {time && <span class="when"> · {relTime(v.publishedAt)}</span>}
     </p>
