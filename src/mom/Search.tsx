@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goBack } from '../lib/router.ts';
-import { Loading, SearchBox, SpeakButton, VideoList } from '../components.tsx';
+import { Loading, SearchBox, VideoList } from '../components.tsx';
 
 const cache = new Map<string, SearchResult>();
 
@@ -24,16 +24,12 @@ export function MomSearch({ q }: { q: string }) {
   return (
     <div class="mom">
       <header class="top">
-        <button class="back-top" onClick={() => goBack('/')}>← Trang chủ</button>
-        <SearchBox initial={q} />
+        <SearchBox initial={q} onBack={() => goBack('/')} />
       </header>
       <main class="wrap">
-        <h2>Kết quả cho “{q}”</h2>
+        <h2 class="rtitle">Kết quả cho “{q}”</h2>
         {hiddenText && (
-          <div class="note row">
-            <span>🛡 {hiddenText}</span>
-            <SpeakButton class="small sec" text={hiddenText} />
-          </div>
+          <div class="note">🛡 {hiddenText}</div>
         )}
         {err ? <div class="empty">{err}</div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
           <VideoList videos={res.videos} empty="Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé." />

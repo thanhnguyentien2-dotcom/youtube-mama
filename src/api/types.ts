@@ -35,8 +35,8 @@ export interface Api {
   onDevices(cb: (d: LinkedDevice[]) => void): Unsub;
   answer(questionId: string, verdict: 'safe' | 'unsafe', block: boolean): Promise<void>;
   previewChannel(input: string): Promise<ChannelPreview>;
-  addTrusted(channelId: string, category: string): Promise<void>;
-  setTrustedCategory(channelId: string, category: string): Promise<void>;
+  addTrusted(channelId: string, categories: string[]): Promise<void>;
+  setTrustedCategories(channelId: string, categories: string[]): Promise<void>;
   removeTrusted(channelId: string): Promise<void>;
   block(channelId: string): Promise<void>;
   unblock(channelId: string): Promise<void>;

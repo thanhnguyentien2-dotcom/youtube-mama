@@ -28,8 +28,10 @@ service cloud.firestore {
       match /trusted/{channelId} {
         allow read: if isMember(fid);
         allow update: if isChild(fid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category'])
-          && request.resource.data.category is string && request.resource.data.category.size() <= 40;
+          // Một kênh có nhiều chủ đề: con chỉ được sửa danh sách chủ đề (xoá trường cũ `category` nếu có)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['categories', 'category'])
+          && request.resource.data.categories is list && request.resource.data.categories.size() <= 8
+          && !('category' in request.resource.data);
         allow delete: if isChild(fid);
         allow create: if false;
       }

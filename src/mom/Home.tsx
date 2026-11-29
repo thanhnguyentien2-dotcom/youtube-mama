@@ -1,29 +1,43 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Feed } from '../api/types.ts';
-import { remember, useApp } from '../lib/ctx.ts';
+import { feedCache, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { Loading, SearchBox, VideoList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 
-let lastFeed: Feed | null = null; // giữ lại khi quay về trang chủ
-let lastCat = 'Tất cả';
+const ALL = 'Tất cả';
+let lastCat = ALL;
+/** Mở lại app sau từng này phút thì tự tải video mới (app cài ra màn hình chính không có nút tải lại). */
+const STALE_MS = 10 * 60_000;
 
 export function MomHome() {
   const { api, session } = useApp();
-  const [feed, setFeed] = useState<Feed | null>(lastFeed);
+  const [feed, setFeed] = useState<Feed | null>(feedCache.feed);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const [cat, setCat] = useState(lastCat);
 
   const load = () => {
-    setErr('');
-    api.homeFeed().then((f) => { lastFeed = f; remember(f.videos); setFeed(f); }).catch((e) => setErr(e.message));
+    setErr(''); setBusy(true);
+    api.homeFeed()
+      .then((f) => { feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .catch((e) => setErr(e.message))
+      .finally(() => setBusy(false));
   };
-  useEffect(load, []);
+  useEffect(() => {
+    if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load();
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
 
-  const pick = (c: string) => { lastCat = c; setCat(c); };
-  const cats = ['Tất cả', ...(feed?.categories ?? [])];
-  const shown = (feed?.videos ?? []).filter((v) => cat === 'Tất cả' || v.category === cat);
+  const videos = feed?.videos ?? [];
+  // Chỉ hiện chủ đề đang có video, để mẹ không bấm vào chủ đề trống
+  const cats = [ALL, ...(feed?.categories ?? []).filter((c) => videos.some((v) => v.categories?.includes(c)))];
+  const current = cats.includes(cat) ? cat : ALL;
+  const pick = (c: string) => { lastCat = c; setCat(c); window.scrollTo({ top: 0 }); };
+  const shown = videos.filter((v) => current === ALL || v.categories?.includes(current));
 
   return (
     <div class="mom">
@@ -32,6 +46,11 @@ export function MomHome() {
         <SearchBox />
         {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý của con</button>}
       </header>
+      {cats.length > 2 && (
+        <nav class="chips sticky" aria-label="Chủ đề">
+          {cats.map((c) => <button key={c} class="chip" aria-pressed={c === current} onClick={() => pick(c)}>{c}</button>)}
+        </nav>
+      )}
       <main class="wrap">
         <AnswerBanners />
         {api.demo && (
@@ -39,13 +58,16 @@ export function MomHome() {
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
           ))}</div>
         )}
-        <nav class="chips" aria-label="Chủ đề">
-          {cats.map((c) => <button key={c} class="chip" aria-pressed={c === cat} onClick={() => pick(c)}>{c}</button>)}
-        </nav>
-        {err ? (
+        {err && !feed ? (
           <div class="empty">{err}<br /><button class="big sec" onClick={load}>Thử lại</button></div>
         ) : !feed ? <Loading /> : (
-          <VideoList videos={shown} empty={feed.videos.length ? 'Chủ đề này chưa có video mới.' : 'Con chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.'} />
+          <>
+            <VideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
+            <div class="more">
+              {err && <p class="note" role="alert">{err}</p>}
+              <button class="big sec" disabled={busy} onClick={load}>{busy ? 'Đang tải…' : '↻ Tải video mới'}</button>
+            </div>
+          </>
         )}
       </main>
     </div>

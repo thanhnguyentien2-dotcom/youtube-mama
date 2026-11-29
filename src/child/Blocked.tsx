@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { DEFAULT_KEYWORDS, type BlockedChannel, type Family } from '../../shared/types.ts';
+import { DEFAULT_KEYWORDS, type BlockedChannel, type Family, type TrustedChannel } from '../../shared/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { toast } from '../lib/toast.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
@@ -8,6 +8,7 @@ export function Blocked() {
   const { api } = useApp();
   const blocked = useLive<BlockedChannel[]>((cb) => api.onBlocked(cb));
   const fam = useLive<Family>((cb) => api.onFamily(cb));
+  const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
   const [kw, setKw] = useState('');
   const keywords = fam?.keywords ?? [];
   const saveKw = (list: string[]) => api.updateFamily({ keywords: [...new Set(list.map((k) => k.trim().toLowerCase()).filter(Boolean))] });
@@ -17,11 +18,12 @@ export function Blocked() {
       <h2>Kênh bị chặn ({blocked?.length ?? 0})</h2>
       <p class="muted">Video của kênh bị chặn sẽ bị ẩn hẳn với mẹ. Khi con chặn, kênh cũng được báo vào danh sách chung: kênh bị từ 3 gia đình trở lên chặn sẽ bị ẩn với mọi nhà.</p>
       <ChannelPicker>
-        {(p, reset) => (
-          <button class="btn bad" onClick={async () => {
+        {(p, reset) => (<>
+          {trusted?.some((t) => t.id === p.channel.id) && <p class="aerr">Kênh này đang trong danh sách tin cậy. Chặn sẽ bỏ kênh khỏi trang chủ của mẹ.</p>}
+          <button class="btn bad wide" onClick={async () => {
             try { await api.block(p.channel.id); toast(`Đã chặn “${p.channel.title}”.`); reset(); } catch (e: any) { toast(e.message); }
           }}>Chặn kênh này</button>
-        )}
+        </>)}
       </ChannelPicker>
       <ul class="alist">
         {blocked?.map((b) => (

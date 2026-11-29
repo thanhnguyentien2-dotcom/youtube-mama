@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { VideoItem } from '../../shared/types.ts';
-import { useApp, videoCache } from '../lib/ctx.ts';
+import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
 import { goBack, navigate } from '../lib/router.ts';
-import { relTime } from '../lib/time.ts';
-import { Loading, riskSpeech, SpeakButton } from '../components.tsx';
+import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { toast } from '../lib/toast.ts';
 
 export function MomWatch({ id }: { id: string }) {
@@ -13,6 +12,7 @@ export function MomWatch({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
+    setV(videoCache.get(id));
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
     api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); } })
       .catch(() => { if (alive && !videoCache.has(id)) setV(null); });
@@ -24,8 +24,11 @@ export function MomWatch({ id }: { id: string }) {
     try { await api.ask(id); navigate('/da-gui'); } catch (e: any) { toast(e.message); } finally { setAsking(false); }
   };
 
+  // Gợi ý xem tiếp: video khác cùng chủ đề trong trang chủ (chỉ kênh con đã chọn)
+  const next = v ? nextVideos(v) : [];
+
   return (
-    <div class="mom">
+    <div class="mom has-bar">
       <header class="top slim">
         <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
       </header>
@@ -38,7 +41,7 @@ export function MomWatch({ id }: { id: string }) {
               <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
-            <div class="acts"><SpeakButton text={riskSpeech(v)} /></div>
+            <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>
           </>
         ) : (
           <>
@@ -56,7 +59,7 @@ export function MomWatch({ id }: { id: string }) {
               )}
             </div>
             <h2 class="wtitle">{v.title}</h2>
-            <p class="meta">{v.channelTitle} · {relTime(v.publishedAt)}</p>
+            <ChannelLine v={v} />
             {v.risk.level === 'WARN' && (
               <div class="alert" role="alert">
                 <strong>⚠ Mẹ cẩn thận với video này</strong>
@@ -64,14 +67,27 @@ export function MomWatch({ id }: { id: string }) {
                 <p class="must">Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
               </div>
             )}
-            {v.risk.level === 'TRUSTED' && <div class="okbox">✓ Kênh này con đã chọn, mẹ xem yên tâm.</div>}
-            <div class="acts">
-              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con video này'}</button>
-              <SpeakButton text={riskSpeech(v)} />
+            {v.risk.level === 'NONE' && <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>}
+            {next.length > 0 && (
+              <section class="next">
+                <h2>Xem tiếp</h2>
+                <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
+              </section>
+            )}
+            <div class="actbar">
+              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
+              {v.risk.level === 'WARN' && <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />}
             </div>
           </>
         )}
       </main>
     </div>
   );
+}
+
+function nextVideos(v: VideoItem): VideoItem[] {
+  const all = (feedCache.feed?.videos ?? []).filter((x) => x.id !== v.id);
+  const cats = new Set(v.categories ?? []);
+  const same = all.filter((x) => x.channelId === v.channelId || x.categories?.some((c) => cats.has(c)));
+  return [...same, ...all.filter((x) => !same.includes(x))].slice(0, 6);
 }
