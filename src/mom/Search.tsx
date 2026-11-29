@@ -19,7 +19,8 @@ export function MomSearch({ q }: { q: string }) {
     api.search(q).then((r) => { cache.set(q, r); remember(r.videos); setRes(r); }).catch((e) => setErr(e.message));
   }, [q]);
 
-  const hiddenText = res?.hiddenCount ? `Đã ẩn ${res.hiddenCount} video từ kênh đáng ngờ để mẹ không phải xem.` : '';
+  const hiddenText = res?.hiddenCount ? `Đã ẩn ${res.hiddenCount} video có dấu hiệu lừa đảo hoặc sai lệch.` : '';
+
 
   return (
     <div class="mom">

@@ -6,10 +6,11 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import { defineSecret } from 'firebase-functions/params';
 import { randomInt } from 'node:crypto';
 import {
-  channelCategories, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
+  channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
+import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
 import { demoData } from '../../shared/demo.ts';
 import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
@@ -105,11 +106,14 @@ async function reportCounts(channelIds: string[]): Promise<Map<string, number>> 
   return new Map(snaps.map((s) => [s.id, (s.get('families') as string[] | undefined)?.length ?? 0]));
 }
 
-async function assess(src: Source, videos: VideoInfo[], ctx: FamilyCtx, useLlm = true): Promise<VideoItem[]> {
+/**
+ * @param ignoreTrust chấm như kênh lạ dù con đã duyệt (dùng khi con xem trước một kênh)
+ */
+async function assess(src: Source, videos: VideoInfo[], ctx: FamilyCtx, useLlm = true, ignoreTrust = false): Promise<VideoItem[]> {
   const chIds = [...new Set(videos.map((v) => v.channelId))];
   const [channels, reports] = await Promise.all([src.channels(chIds), reportCounts(chIds)]);
   const rc = (id: string) => ({
-    trusted: new Set(ctx.trusted.keys()), blocked: ctx.blocked,
+    trusted: ignoreTrust ? new Set<string>() : new Set(ctx.trusted.keys()), blocked: ctx.blocked,
     keywords: ctx.family.keywords?.length ? ctx.family.keywords : DEFAULT_KEYWORDS,
     reportCount: reports.get(id) ?? 0,
   });
@@ -240,13 +244,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     return singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
       const ctx = await familyCtx(c.familyId);
-      const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
-      const channels = await src.channels(trustedIds);
-      const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
-      const ids = perChannel.flat();
-      const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false);
-      const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
-      items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      const items = await trustedVideos(src, ctx);
       return {
         videos: items.slice(0, 80),
         categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
@@ -315,7 +313,8 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh này.');
     const ids = await src.uploads(ch, 6);
     const ctx = await familyCtx(c.familyId);
-    const videos = await assess(src, [...(await src.videos(ids)).values()], ctx, false);
+    // Con duyệt kênh: cho AI xem qua vài video mới để phát hiện tà giáo, giật tít trước khi thêm
+    const videos = await assess(src, [...(await src.videos(ids)).values()], ctx, true, true);
     return { channel: ch, videos };
   },
 
@@ -369,10 +368,28 @@ async function runSearch(c: Caller, q: string) {
   }
   const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
   const vmap = await src.videos(ids);
-  const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
-  const items = await assess(src, videos, ctx, true);
+  const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false && !isShort(v));
+  const [items, fromTrusted] = await Promise.all([
+    assess(src, videos, ctx, true),
+    // Video mới của kênh con đã duyệt có khớp câu tìm: đưa lên đầu (YouTube hay không trả về kênh nhỏ)
+    trustedVideos(src, ctx).then((list) => list.filter((v) => matchesQuery(q, v))).catch(() => [] as VideoItem[]),
+  ]);
   const visible = items.filter((v) => v.risk.level !== 'HIDE');
-  return { videos: visible, hiddenCount: items.length - visible.length, demo: src.demo };
+  const seen = new Set(visible.map((v) => v.id));
+  // Kênh chưa duyệt ở chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): gắn dấu cảnh báo và xếp xuống dưới
+  const marked = markUnapproved(visible, q, enabledStrictTopics(ctx.family.settings));
+  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked]).slice(0, 40);
+  return { videos: merged, hiddenCount: items.length - visible.length, demo: src.demo };
+}
+
+/** Video mới của các kênh con đã duyệt (trang chủ của mẹ). Thông tin kênh / video đều được đệm nên gọi lại rẻ. */
+async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> {
+  const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
+  const channels = await src.channels(trustedIds);
+  const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
+  const videos = [...(await src.videos(perChannel.flat())).values()].filter((v) => v.embeddable !== false && !isShort(v));
+  const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
+  return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 async function runWatch(c: Caller, id: string) {
@@ -380,7 +397,8 @@ async function runWatch(c: Caller, id: string) {
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
-  const [item] = await assess(src, [v], ctx, true);
+  const [scored] = await assess(src, [v], ctx, true);
+  const [item] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
     const hist = fam(c.familyId).collection('history');
     const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();

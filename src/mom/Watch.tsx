@@ -67,7 +67,9 @@ export function MomWatch({ id }: { id: string }) {
                 <p class="must">Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
               </div>
             )}
-            {v.risk.level === 'NONE' && <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>}
+            {v.risk.level === 'NONE' && (v.risk.topic
+              ? <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Video về {v.risk.topic.toLowerCase()} mẹ nên hỏi con trước khi tin theo.</div>
+              : <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>)}
             {next.length > 0 && (
               <section class="next">
                 <h2>Xem tiếp</h2>

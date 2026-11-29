@@ -23,6 +23,40 @@ export function uppercaseRatio(title: string): number {
   return upper / letters.length;
 }
 
+const JUNK = [
+  'tổng tài', 'xuyên không', 'trọng sinh', 'hào môn', 'thiếu gia', 'nữ cường', 'cô vợ bé nhỏ', 'vợ yêu của',
+  'cưới trước yêu sau', 'ngược luyến', 'sủng ngọt', 'đoản văn', 'review phim', 'tóm tắt phim', 'tóm tắt truyện',
+  'phim ngắn trung quốc', 'phim tàu', 'phim ngắn hay', 'truyện ngôn tình', 'ngôn tình', 'full bộ', 'trọn bộ',
+  // Kiểu tiêu đề "…, nào ngờ …" của phim ngắn / truyện drama làm bằng AI
+  'nào ngờ', 'ai ngờ', 'cướp chồng', 'ép cưới', 'mẹ kế', 'khiếp vía', 'vả mặt', 'hối hận không kịp', 'nghịch tập',
+  'cả nhà chồng', 'review film', 'tóm tắt film',
+];
+
+// Dấu hiệu yếu của "truyện đời / drama gia đình" đọc bằng giọng AI: cần từ 2 dấu hiệu trở lên mới ẩn
+const DRAMA_WEAK = [
+  'mẹ chồng', 'con dâu', 'nàng dâu', 'nhà chồng', 'cha dượng', 'mẹ đẻ', 'con riêng', 'ngược đãi', 'bội bạc', 'phụ bạc',
+  'ngoại tình', 'tiểu tam', 'cắm sừng', 'bỏ rơi', 'đuổi ra khỏi nhà', 'hắt hủi', 'bại liệt', 'có thai', 'thân rết',
+  'bất ngờ', 'sững sờ', 'chết lặng', 'ngã ngửa', 'hốt hoảng', 'tái mặt', 'bật khóc', 'rụng rời', 'không ngờ',
+  'cả làng', 'cả viện', 'cả họ', 'cả xóm', 'cả nhà', 'khiến', 'đêm ấy', 'năm ấy', 'giả vờ', 'thức dậy',
+  'chuyện xưa', 'chuyện đời', 'câu chuyện cảm động', 'nghe mà', 'thấm thía', 'tâm sự',
+];
+const DRAMA_CHANNEL = /review|chuyện|đời|tâm sự|kể truyện|truyện|radio truyện/;
+
+/** Lý do nếu video có dáng "phim ngắn / truyện đời giật tít làm bằng AI", không thì undefined. */
+export function junkDrama(text: string, channelTitle = '', durationSec?: number): string | undefined {
+  const t = norm(text);
+  const strong = JUNK.find((k) => t.includes(k));
+  if (strong) return `có chữ "${strong}"`;
+  const weak = DRAMA_WEAK.filter((k) => t.includes(k));
+  let n = Math.min(weak.length, 3);
+  if (DRAMA_CHANNEL.test(norm(channelTitle))) n += 1;
+  if (durationSec != null && durationSec >= 30 * 60) n += 1;
+  // Tiêu đề bỏ lửng kiểu "…Khiến…" / "…" ở cuối
+  if (/(khiến|rồi|thì)\W*\.{0,3}$|…$|\.\.\.$/u.test(t.split('\n')[0].trim())) n += 1;
+  if (n >= 3 && weak.length >= 1) return 'truyện đời / drama gia đình giật tít' + (weak.length ? `: "${weak.slice(0, 2).join('", "')}"` : '');
+  return undefined;
+}
+
 /** Điểm từ các quy tắc (chưa có AI). Trả null nếu đã quyết định TRUSTED/HIDE theo danh sách. */
 export function scoreVideo(
   v: VideoInfo,
@@ -38,6 +72,12 @@ export function scoreVideo(
   }
   if (ctx.trusted.has(v.channelId)) {
     return { level: 'TRUSTED', score: 0, reasons: ['Kênh này con đã chọn'] };
+  }
+
+  // Phim ngắn "tổng tài", tóm tắt phim Tàu đọc bằng AI, truyện giật tít: ẩn hẳn
+  const junk = junkDrama(`${v.title}\n${v.description.slice(0, 300)}`, v.channelTitle, v.durationSec);
+  if (junk || llm?.junk_drama) {
+    return { level: 'HIDE', score: 99, reasons: ['Phim ngắn, tóm tắt phim hoặc truyện đời giật tít, thường làm bằng AI' + (junk ? ` (${junk})` : '')] };
   }
 
   const now = ctx.now ?? Date.now();
@@ -75,19 +115,28 @@ export function scoreVideo(
   if (uppercaseRatio(v.title) > 0.6) {
     score += 1;
     reasons.push('Tiêu đề viết hoa gần hết, kiểu giật gân');
+  } else if (/!{2,}|\?!|[🔥😱⚠️‼❗🆘]/u.test(v.title)) {
+    score += 1;
+    reasons.push('Tiêu đề kiểu câu view, giật tít');
   }
 
   if (llm) {
     let ai = 0;
-    const add = (flag: boolean, text: string) => {
-      if (flag && ai < 4) { ai += 2; reasons.push(text); }
+    const add = (flag: boolean | undefined, text: string, pts = 2) => {
+      if (flag && ai < 4) { ai += pts; reasons.push(text); }
     };
     add(llm.health_misinfo, 'AI kiểm tra thấy có dấu hiệu thông tin sức khỏe sai lệch');
     add(llm.sales_scam, 'AI kiểm tra thấy có dấu hiệu lừa bán hàng');
     add(llm.sensational_fake_news, 'AI kiểm tra thấy có dấu hiệu tin giật gân, tin giả');
     add(llm.ai_generated, 'Có dấu hiệu giọng đọc hoặc hình ảnh làm bằng AI');
+    add(llm.clickbait, 'AI kiểm tra thấy tiêu đề có dấu hiệu câu view, giật tít', 1);
     score += ai;
-    if (ai > 0 && llm.reason_vi) reasons.push(`Nhận xét: ${llm.reason_vi.trim()}`);
+    // Tà giáo nặng nhất, tính riêng ngoài trần 4 điểm: riêng dấu hiệu này đã cảnh báo, thêm một dấu hiệu nữa là ẩn
+    if (llm.heresy) {
+      score += 4;
+      reasons.push('AI kiểm tra thấy có dấu hiệu giáo lý lạ, không theo Kinh Thánh (có thể là tà giáo)');
+    }
+    if ((ai > 0 || llm.heresy) && llm.reason_vi) reasons.push(`Nhận xét: ${llm.reason_vi.trim()}`);
   }
 
   if (v.synthetic) {
