@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { junkDrama, scoreVideo, uppercaseRatio } from './risk.ts';
 import { demoData } from './demo.ts';
-import { enabledStrictTopics, matchesQuery, strictTopicFor, topicsOf } from './topics.ts';
+import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom, strictTopicFor, topicsOf } from './topics.ts';
 import { channelCategories, DEFAULT_KEYWORDS, MAX_CATEGORIES_PER_CHANNEL } from './types.ts';
 
 const now = Date.parse('2026-11-29T00:00:00Z');
@@ -97,4 +97,31 @@ test('phim tổng tài bị ẩn hẳn, kể cả khi chỉ AI nhận ra', () =>
   const clean = { health_misinfo: false, sales_scam: false, sensational_fake_news: false, ai_generated: false, reason_vi: '' };
   assert.equal(scoreVideo(v('demo16'), ch('demoZ'), ctx(), { ...clean, junk_drama: true }).level, 'HIDE');
   assert.equal(junkDrama('Canh chua cá lóc'), undefined);
+});
+test('các tiêu đề phim drama AI trong ảnh của anh Thanh bị ẩn', () => {
+  for (const t of ['Em gái cướp chồng rồi đẩy chị về quê, nào ngờ chị lấy được ông', 'Bé gái 3 tuổi dạt vào làng chài tìm mẹ, nào ngờ vừa mở miệng',
+    'Cô Gái Mổ Lợn Làm Mẹ Kế, Cả Hào Môn Khiếp Vía', 'TRỌN BỘ | CÔ DÂU BÀ NỘI CHỌN | Tổng tài bị bà ép cưới cô gái']) {
+    assert.ok(junkDrama(t), t);
+  }
+  assert.equal(junkDrama('Bài giảng Chúa Nhật: sống bình an'), undefined);
+});
+test('kênh chưa duyệt ở chủ đề nhạy cảm: không ẩn, gắn dấu, xếp sau', () => {
+  const mk = (title: string, level: string) => ({ title, risk: { level, reasons: [] as string[] } as { level: string; reasons: string[]; topic?: string } });
+  const list = markUnapproved([mk('Bài giảng lạ', 'NONE'), mk('Canh chua', 'NONE'), mk('Bài giảng nhà mình', 'TRUSTED')], '', ['faith']);
+  assert.equal(list[0].risk.topic, 'Đức tin');
+  assert.deepEqual(rankForMom(list).map((x) => x.title), ['Bài giảng nhà mình', 'Canh chua', 'Bài giảng lạ']);
+});
+test('cả thể loại truyện đời / drama AI, không chỉ mấy tiêu đề mẫu', () => {
+  const cases: [string, string, number][] = [
+    ['Mẹ Đẻ Và Cha Dượng Ngược Đãi, Cậu Bé Được Mẹ Kế Giành Lại', 'Tiểu Tâm Review', 8666],
+    ['CÔ VỢ BẤT NGỜ SINH RA ĐỨA CON THÂN RẾT, CẢ VIỆN HỐT HOẢNG', 'Tử Vi Luận Giải', 10840],
+    ['Chăm Chồng Bại Liệt Suốt 8 Năm, Gần Đây Sáng Nào Thức Dậy Tôi Cũng Thấy Anh', 'Lặng Nhìn Đời', 7564],
+    ['Năm 1982 Tôi Cứu 2 Người Đàn Ông Vượt Tù, Khi Họ Rời Đi Tôi Có Thai. Cả Làng Hắt Hủi', 'Đi Qua Nửa Đời Người', 8469],
+    ['Đi Công Tác Về Thấy Vợ Ở Cữ Sốt 39 Độ Hầu Hạ Cả Nhà, Chồng Bật Khóc', 'Tiểu Tâm Review and Bân Xiển Review', 2442],
+  ];
+  for (const [t, c, d] of cases) assert.ok(junkDrama(t, c, d), t);
+  // Không ẩn nhầm video bình thường
+  assert.equal(junkDrama('Bài giảng: Phước cho người có lòng khiêm nhường', 'Bài Giảng Chúa Nhật', 2700), undefined);
+  assert.equal(junkDrama('Canh chua cá lóc kiểu miền Tây, nấu 20 phút là xong', 'Bếp Nhà Lan', 600), undefined);
+  assert.equal(junkDrama('Bản tin tối: mưa lớn khiến nhiều tuyến phố ngập', 'Bản tin Tối Nay', 1800), undefined);
 });

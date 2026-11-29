@@ -33,6 +33,7 @@ export function ApprovedMark({ class: cls = '' }: { class?: string }) {
 export function RiskBadge({ risk }: { risk: Risk }) {
   if (risk.level === 'TRUSTED') return <ApprovedMark class="on-thumb" />;
   if (risk.level === 'WARN') return <span class="badge b-warn">⚠ Cẩn thận</span>;
+  if (risk.topic) return <span class="badge b-unapproved">⚠ Chưa duyệt</span>;
   if (risk.level === 'HIDE') return <span class="badge b-hide">Đã ẩn</span>;
   return null;
 }

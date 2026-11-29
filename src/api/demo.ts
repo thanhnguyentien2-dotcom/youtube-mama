@@ -8,7 +8,7 @@ import {
   type TrustedChannel, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import type { Api, Role } from './types.ts';
-import { enabledStrictTopics, matchesQuery, strictTopicFor, topicLabel, type StrictTopic } from '../../shared/topics.ts';
+import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
 
 interface State {
   role: Role;
@@ -102,35 +102,20 @@ export function demoApi(): Api {
     },
     async search(q) {
       await wait(500);
-      const strict = enabledStrictTopics(s.family.settings);
       const trustedIds = new Set(s.trusted.map((t) => t.id));
-      const hits = new Map<string, StrictTopic>();
-      const found = demoSearch(q, videos, channels).filter((v) => {
-        const t = trustedIds.has(v.channelId) ? undefined : strictTopicFor(q, v, strict);
-        if (t) hits.set(v.id, t);
-        return !t;
-      });
-      const all = found.map((v) => assess(v));
+      const all = demoSearch(q, videos, channels).map((v) => assess(v));
       const visible = all.filter((v) => v.risk.level !== 'HIDE');
       const ids = new Set(visible.map((v) => v.id));
       const fromTrusted = videos.filter((v) => trustedIds.has(v.channelId) && !ids.has(v.id)).map((v) => assess(v))
         .filter((v) => v.risk.level !== 'HIDE' && matchesQuery(q, v));
-      return {
-        videos: [...fromTrusted, ...visible], hiddenCount: all.length - visible.length,
-        unapprovedCount: hits.size, unapprovedTopics: [...new Set(hits.values())].map(topicLabel),
-      };
+      const marked = markUnapproved(visible, q, enabledStrictTopics(s.family.settings));
+      return { videos: rankForMom([...fromTrusted, ...marked]), hiddenCount: all.length - visible.length };
     },
     async watch(id) {
       await wait(150);
       const v = findVideo(id);
       if (!v) return null;
-      let item = assess(v);
-      const t = item.risk.level === 'NONE' || item.risk.level === 'WARN' ? strictTopicFor('', v, enabledStrictTopics(s.family.settings)) : undefined;
-      const okByChild = s.questions.some((q) => q.video.id === id && q.status === 'safe');
-      if (s.role === 'mom' && t && !okByChild) {
-        item = { ...item, risk: { level: 'HIDE', score: item.risk.score, topic: topicLabel(t),
-          reasons: [`Video về ${topicLabel(t).toLowerCase()} từ kênh con chưa duyệt`, ...item.risk.reasons] } };
-      }
+      const [item] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));
       if (s.role === 'mom' && item.risk.level !== 'HIDE' && !s.history.some((h) => h.video.id === id && h.watchedAt > Date.now() - 6 * 3_600_000)) {
         s.history = [{ id: uid(), video: item, watchedAt: Date.now() }, ...s.history].slice(0, 150);
         save();

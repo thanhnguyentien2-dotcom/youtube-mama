@@ -16,7 +16,7 @@ Với MỖI video dưới đây (chỉ có tiêu đề và mô tả), hãy đán
 - sensational_fake_news: có dấu hiệu tin giật gân, câu view, tin giả về thời sự, tiền bạc, người nổi tiếng
 - ai_generated: có dấu hiệu là video làm hàng loạt bằng AI (giọng đọc máy, ảnh AI, kịch bản rập khuôn, "giáo sư/bác sĩ" vô danh)
 - heresy: gia đình theo đạo Tin Lành. Đánh dấu true nếu video tôn giáo có dấu hiệu giáo lý lạ hoặc tà giáo: nhóm "Hội Thánh của Đức Chúa Trời Mẹ" (Ahn Sahng Hong), Tân Thiên Địa (Shincheonji), người tự xưng là Chúa / Đấng Christ tái lâm, tiên tri ngày tận thế cụ thể, đòi dâng tiền để được phép lạ / chữa lành / giàu có, chê bai Hội Thánh để lôi kéo vào nhóm kín, Kinh Thánh "mới" thay Kinh Thánh. Bài giảng Tin Lành bình thường, thánh ca, Công giáo chính thống, video tôn giáo khác giới thiệu bình thường: false.
-- junk_drama: phim ngắn kiểu "tổng tài", hào môn, xuyên không, trọng sinh; tóm tắt / review phim Trung Quốc hay truyện ngôn tình đọc bằng giọng máy; truyện "drama" gia đình bịa đặt giật tít. Phim, ca nhạc, chương trình truyền hình chính thống: false.
+- junk_drama: nội dung giải trí rác làm hàng loạt: phim ngắn "tổng tài", hào môn, xuyên không; tóm tắt / review phim Trung Quốc; truyện ngôn tình; "truyện đời", "chuyện xưa", drama gia đình (mẹ chồng nàng dâu, ngoại tình, con riêng, ngược đãi, bị hắt hủi rồi đổi đời) kể bằng giọng đọc máy, ảnh AI, tiêu đề dài bỏ lửng kiểu "…nào ngờ", "…khiến cả làng…". Phim, ca nhạc, chương trình truyền hình chính thống của đài / hãng phim: false.
 - clickbait: tiêu đề câu view, giật tít, phóng đại ("SỐC", "NÓNG", "sự thật kinh hoàng", nhiều dấu chấm than, hứa hẹn quá đà) dù nội dung có thể không lừa đảo
 - reason_vi: MỘT câu ngắn tiếng Việt thật dễ hiểu cho người lớn tuổi, giải thích lý do. Luôn dùng "có dấu hiệu", KHÔNG BAO GIỜ nói "chắc chắn". Để trống nếu không có gì đáng ngờ.
 Video bình thường (tin tức chính thống, bài giảng Tin Lành, thánh ca, nấu ăn, ca nhạc, tập thể dục nhẹ) thì để tất cả là false.
@@ -44,7 +44,7 @@ const SCHEMA = {
 const soften = (s: string) => s.replace(/chắc chắn( là)?/gi, 'có dấu hiệu').slice(0, 200);
 
 async function callGemini(videos: VideoInfo[], key: string): Promise<Map<string, LlmVerdict>> {
-  const input = videos.map((v) => ({ id: v.id, kenh: v.channelTitle, tieu_de: v.title, mo_ta: v.description.slice(0, 600) }));
+  const input = videos.map((v) => ({ id: v.id, kenh: v.channelTitle, tieu_de: v.title, mo_ta: v.description.slice(0, 600), phut: v.durationSec ? Math.round(v.durationSec / 60) : undefined }));
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
@@ -80,7 +80,7 @@ export async function analyze(videos: VideoInfo[], key: string | undefined): Pro
   if (!key || !videos.length) return new Map();
   const byId = new Map(videos.map((v) => [v.id, v]));
   try {
-    return await cachedMany('llm3', [...byId.keys()], 30 * 24 * HOUR, async (missing) => {
+    return await cachedMany('llm4', [...byId.keys()], 30 * 24 * HOUR, async (missing) => {
       const out = new Map<string, LlmVerdict>();
       for (let i = 0; i < missing.length; i += 25) {
         const part = missing.slice(i, i + 25).map((id) => byId.get(id)!);

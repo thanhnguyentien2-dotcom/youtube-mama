@@ -10,7 +10,7 @@ import {
   type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
-import { enabledStrictTopics, matchesQuery, strictTopicFor, topicLabel, type StrictTopic } from '../../shared/topics.ts';
+import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
 import { demoData } from '../../shared/demo.ts';
 import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
@@ -369,30 +369,17 @@ async function runSearch(c: Caller, q: string) {
   const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
   const vmap = await src.videos(ids);
   const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false);
-  // Chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): chỉ giữ video của kênh con đã duyệt, không tốn lượt AI cho phần bị ẩn
-  const strict = enabledStrictTopics(ctx.family.settings);
-  const isTrusted = (v: VideoInfo) => ctx.trusted.has(v.channelId) && !ctx.blocked.has(v.channelId);
-  const strictHit = new Map<string, StrictTopic>();
-  for (const v of videos) {
-    const t = isTrusted(v) ? undefined : strictTopicFor(q, v, strict);
-    if (t) strictHit.set(v.id, t);
-  }
   const [items, fromTrusted] = await Promise.all([
-    assess(src, videos.filter((v) => !strictHit.has(v.id)), ctx, true),
+    assess(src, videos, ctx, true),
     // Video mới của kênh con đã duyệt có khớp câu tìm: đưa lên đầu (YouTube hay không trả về kênh nhỏ)
     trustedVideos(src, ctx).then((list) => list.filter((v) => matchesQuery(q, v))).catch(() => [] as VideoItem[]),
   ]);
   const visible = items.filter((v) => v.risk.level !== 'HIDE');
   const seen = new Set(visible.map((v) => v.id));
-  const merged = [...fromTrusted.filter((v) => !seen.has(v.id)), ...visible].slice(0, 40);
-  const topics = [...new Set(strictHit.values())].map(topicLabel);
-  return {
-    videos: merged,
-    hiddenCount: items.length - visible.length,
-    unapprovedCount: strictHit.size,
-    unapprovedTopics: topics,
-    demo: src.demo,
-  };
+  // Kênh chưa duyệt ở chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): gắn dấu cảnh báo và xếp xuống dưới
+  const marked = markUnapproved(visible, q, enabledStrictTopics(ctx.family.settings));
+  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked]).slice(0, 40);
+  return { videos: merged, hiddenCount: items.length - visible.length, demo: src.demo };
 }
 
 /** Video mới của các kênh con đã duyệt (trang chủ của mẹ). Thông tin kênh / video đều được đệm nên gọi lại rẻ. */
@@ -405,25 +392,13 @@ async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> 
   return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
-/** Mẹ mở video kênh lạ thuộc chủ đề nhạy cảm: ẩn, mẹ có thể bấm "Hỏi con". */
-function strictHide(item: VideoItem, ctx: FamilyCtx): VideoItem {
-  if (item.risk.level === 'TRUSTED' || item.risk.level === 'HIDE') return item;
-  const t = strictTopicFor('', item, enabledStrictTopics(ctx.family.settings));
-  if (!t) return item;
-  return { ...item, risk: { level: 'HIDE', score: item.risk.score, topic: topicLabel(t),
-    reasons: [`Video về ${topicLabel(t).toLowerCase()} từ kênh con chưa duyệt`, ...item.risk.reasons] } };
-}
-
 async function runWatch(c: Caller, id: string) {
   const src = getSource();
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
   const [scored] = await assess(src, [v], ctx, true);
-  // Con đã trả lời "An toàn" cho video này thì mẹ xem được dù kênh chưa duyệt
-  const okByChild = c.role === 'mom' && scored.risk.level !== 'HIDE' && !(await fam(c.familyId).collection('questions')
-    .where('videoId', '==', id).where('status', '==', 'safe').limit(1).get()).empty;
-  const item = c.role === 'mom' && !okByChild ? strictHide(scored, ctx) : scored;
+  const [item] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
     const hist = fam(c.familyId).collection('history');
     const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();

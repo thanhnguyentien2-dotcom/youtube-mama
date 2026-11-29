@@ -179,8 +179,8 @@ function StrictTopics({ fam }: { fam: Family }) {
   }).catch((e) => toast(e.message));
   return (
     <section class="asec">
-      <h2>Chỉ kênh con đã duyệt</h2>
-      <p class="muted">Khi mẹ tìm về những chủ đề này, video từ kênh con chưa duyệt sẽ bị ẩn. Mẹ vẫn bấm “Hỏi con” được; con trả lời “An toàn” thì mẹ xem được video đó.</p>
+      <h2>Ưu tiên kênh con đã duyệt</h2>
+      <p class="muted">Khi mẹ tìm về những chủ đề này, video từ kênh con chưa duyệt có dấu “⚠ Chưa duyệt” và xếp sau video của kênh con đã chọn.</p>
       {STRICT_TOPICS.map((t) => (
         <label key={t.key} class="check">
           <input type="checkbox" checked={on.includes(t.key)} onChange={(e) => toggle(t.key, (e.target as HTMLInputElement).checked)} />

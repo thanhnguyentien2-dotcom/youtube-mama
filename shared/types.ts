@@ -33,6 +33,8 @@ export interface VideoInfo {
   publishedAt: string;
   thumb: string;
   embeddable?: boolean;
+  /** Thời lượng (giây), nếu biết */
+  durationSec?: number;
   /** Nhãn "nội dung đã chỉnh sửa hoặc tổng hợp" của YouTube, nếu API trả về */
   synthetic?: boolean;
 }

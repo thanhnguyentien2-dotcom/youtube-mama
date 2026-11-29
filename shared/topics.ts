@@ -64,3 +64,25 @@ export function matchesQuery(q: string, video: { title: string; channelTitle?: s
   // Câu ngắn: phải có đủ mọi chữ ("bài giảng" không khớp "bài tập"); câu dài: ít nhất 3/4 số chữ
   return words.length <= 3 ? hit === words.length : hit >= Math.ceil(words.length * 0.75);
 }
+
+interface Rankable { title: string; description?: string; risk: { level: string; topic?: string; reasons: string[] } }
+
+/**
+ * Video kênh chưa duyệt thuộc chủ đề nhạy cảm: KHÔNG ẩn, chỉ gắn dấu cảnh báo "Kênh con chưa duyệt".
+ * Mẹ vẫn xem được, có thể bấm "Hỏi con".
+ */
+export function markUnapproved<T extends Rankable>(items: T[], query: string, enabled: StrictTopic[]): T[] {
+  return items.map((v) => {
+    if (v.risk.level !== 'NONE' && v.risk.level !== 'WARN') return v;
+    const t = strictTopicFor(query, v, enabled);
+    if (!t) return v;
+    const label = topicLabel(t);
+    return { ...v, risk: { ...v.risk, topic: label, reasons: [`Video về ${label.toLowerCase()} từ kênh con chưa duyệt`, ...v.risk.reasons] } };
+  });
+}
+
+/** Thứ tự cho mẹ: kênh con duyệt trước, rồi video bình thường, kênh chưa duyệt, cuối cùng video bị cảnh báo. */
+export function rankForMom<T extends Rankable>(items: T[]): T[] {
+  const p = (v: T) => (v.risk.level === 'TRUSTED' ? 0 : v.risk.level === 'WARN' ? 3 : v.risk.topic ? 2 : 1);
+  return items.map((v, i) => [v, i] as const).sort((a, b) => p(a[0]) - p(b[0]) || a[1] - b[1]).map(([v]) => v);
+}

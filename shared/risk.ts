@@ -26,13 +26,35 @@ export function uppercaseRatio(title: string): number {
 const JUNK = [
   'tổng tài', 'xuyên không', 'trọng sinh', 'hào môn', 'thiếu gia', 'nữ cường', 'cô vợ bé nhỏ', 'vợ yêu của',
   'cưới trước yêu sau', 'ngược luyến', 'sủng ngọt', 'đoản văn', 'review phim', 'tóm tắt phim', 'tóm tắt truyện',
-  'phim ngắn trung quốc', 'phim tàu', 'phim ngắn hay', 'truyện ngôn tình', 'ngôn tình', 'full bộ', 'trọn bộ phim ngắn',
+  'phim ngắn trung quốc', 'phim tàu', 'phim ngắn hay', 'truyện ngôn tình', 'ngôn tình', 'full bộ', 'trọn bộ',
+  // Kiểu tiêu đề "…, nào ngờ …" của phim ngắn / truyện drama làm bằng AI
+  'nào ngờ', 'ai ngờ', 'cướp chồng', 'ép cưới', 'mẹ kế', 'khiếp vía', 'vả mặt', 'hối hận không kịp', 'nghịch tập',
+  'cả nhà chồng', 'review film', 'tóm tắt film',
 ];
 
-/** Chữ đầu tiên khớp danh sách phim ngắn / tóm tắt phim giật tít, nếu có. */
-export function junkDrama(text: string): string | undefined {
+// Dấu hiệu yếu của "truyện đời / drama gia đình" đọc bằng giọng AI: cần từ 2 dấu hiệu trở lên mới ẩn
+const DRAMA_WEAK = [
+  'mẹ chồng', 'con dâu', 'nàng dâu', 'nhà chồng', 'cha dượng', 'mẹ đẻ', 'con riêng', 'ngược đãi', 'bội bạc', 'phụ bạc',
+  'ngoại tình', 'tiểu tam', 'cắm sừng', 'bỏ rơi', 'đuổi ra khỏi nhà', 'hắt hủi', 'bại liệt', 'có thai', 'thân rết',
+  'bất ngờ', 'sững sờ', 'chết lặng', 'ngã ngửa', 'hốt hoảng', 'tái mặt', 'bật khóc', 'rụng rời', 'không ngờ',
+  'cả làng', 'cả viện', 'cả họ', 'cả xóm', 'cả nhà', 'khiến', 'đêm ấy', 'năm ấy', 'giả vờ', 'thức dậy',
+  'chuyện xưa', 'chuyện đời', 'câu chuyện cảm động', 'nghe mà', 'thấm thía', 'tâm sự',
+];
+const DRAMA_CHANNEL = /review|chuyện|đời|tâm sự|kể truyện|truyện|radio truyện/;
+
+/** Lý do nếu video có dáng "phim ngắn / truyện đời giật tít làm bằng AI", không thì undefined. */
+export function junkDrama(text: string, channelTitle = '', durationSec?: number): string | undefined {
   const t = norm(text);
-  return JUNK.find((k) => t.includes(k));
+  const strong = JUNK.find((k) => t.includes(k));
+  if (strong) return `có chữ "${strong}"`;
+  const weak = DRAMA_WEAK.filter((k) => t.includes(k));
+  let n = Math.min(weak.length, 3);
+  if (DRAMA_CHANNEL.test(norm(channelTitle))) n += 1;
+  if (durationSec != null && durationSec >= 30 * 60) n += 1;
+  // Tiêu đề bỏ lửng kiểu "…Khiến…" / "…" ở cuối
+  if (/(khiến|rồi|thì)\W*\.{0,3}$|…$|\.\.\.$/u.test(t.split('\n')[0].trim())) n += 1;
+  if (n >= 3 && weak.length >= 1) return 'truyện đời / drama gia đình giật tít' + (weak.length ? `: "${weak.slice(0, 2).join('", "')}"` : '');
+  return undefined;
 }
 
 /** Điểm từ các quy tắc (chưa có AI). Trả null nếu đã quyết định TRUSTED/HIDE theo danh sách. */
@@ -53,9 +75,9 @@ export function scoreVideo(
   }
 
   // Phim ngắn "tổng tài", tóm tắt phim Tàu đọc bằng AI, truyện giật tít: ẩn hẳn
-  const junk = junkDrama(`${v.title}\n${v.description.slice(0, 300)}`);
+  const junk = junkDrama(`${v.title}\n${v.description.slice(0, 300)}`, v.channelTitle, v.durationSec);
   if (junk || llm?.junk_drama) {
-    return { level: 'HIDE', score: 99, reasons: ['Phim ngắn kiểu "tổng tài", tóm tắt phim / truyện giật tít, thường làm bằng AI' + (junk ? ` (có chữ "${junk}")` : '')] };
+    return { level: 'HIDE', score: 99, reasons: ['Phim ngắn, tóm tắt phim hoặc truyện đời giật tít, thường làm bằng AI' + (junk ? ` (${junk})` : '')] };
   }
 
   const now = ctx.now ?? Date.now();

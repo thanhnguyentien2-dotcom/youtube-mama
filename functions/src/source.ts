@@ -15,6 +15,11 @@ export interface Source {
 }
 
 const BASE = 'https://www.googleapis.com/youtube/v3/';
+/** "PT1H2M3S" → 3723 */
+const isoDuration = (d?: string) => {
+  const m = d?.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + (+(m[4] ?? 0)) : undefined;
+};
 const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 export function youtubeSource(key: string): Source {
@@ -55,10 +60,10 @@ export function youtubeSource(key: string): Source {
       return out;
     }),
     // Chi tiết video (để biết có nhúng được không): đệm 6 giờ
-    videos: (ids) => cachedMany('vid', ids, 6 * HOUR, async (missing) => {
+    videos: (ids) => cachedMany('vid2', ids, 6 * HOUR, async (missing) => {
       const out = new Map<string, VideoInfo>();
       for (const part of chunk(missing, 50)) {
-        const d = await yt('videos', { part: 'snippet,status', id: part.join(','), maxResults: '50' });
+        const d = await yt('videos', { part: 'snippet,status,contentDetails', id: part.join(','), maxResults: '50' });
         for (const v of d.items ?? []) {
           const s = v.snippet ?? {};
           const playable = v.status?.embeddable !== false && v.status?.privacyStatus === 'public'
@@ -73,6 +78,7 @@ export function youtubeSource(key: string): Source {
             thumb: s.thumbnails?.high?.url ?? s.thumbnails?.medium?.url ?? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
             embeddable: playable,
             synthetic: v.status?.containsSyntheticMedia === true,
+            durationSec: isoDuration(v.contentDetails?.duration),
           });
         }
       }

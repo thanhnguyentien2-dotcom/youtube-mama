@@ -37,15 +37,11 @@ export function MomWatch({ id }: { id: string }) {
           <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
         ) : v.risk.level === 'HIDE' ? (
           <>
-            <div class={v.risk.topic ? 'note info big-note' : 'alert'}><strong>{v.risk.topic ? `Kênh này con chưa duyệt` : '⚠ Video này đã bị ẩn để mẹ không phải xem'}</strong>
-              {!v.risk.topic && <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
-              <p>{v.risk.topic ? 'Video về ' + v.risk.topic.toLowerCase() + ' mẹ chỉ xem từ kênh con đã chọn. Muốn xem, mẹ bấm “Hỏi con”.' : 'Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.'}</p>
+            <div class="alert"><strong>⚠ Video này đã bị ẩn để mẹ không phải xem</strong>
+              <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
-            {v.risk.topic ? (
-              <div class="actbar">
-                <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
-              </div>
-            ) : <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>}
+            <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>
           </>
         ) : (
           <>
@@ -71,7 +67,9 @@ export function MomWatch({ id }: { id: string }) {
                 <p class="must">Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
               </div>
             )}
-            {v.risk.level === 'NONE' && <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>}
+            {v.risk.level === 'NONE' && (v.risk.topic
+              ? <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Video về {v.risk.topic.toLowerCase()} mẹ nên hỏi con trước khi tin theo.</div>
+              : <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>)}
             {next.length > 0 && (
               <section class="next">
                 <h2>Xem tiếp</h2>
