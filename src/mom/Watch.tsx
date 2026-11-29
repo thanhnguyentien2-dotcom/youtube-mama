@@ -4,6 +4,7 @@ import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
 import { goBack, navigate } from '../lib/router.ts';
 import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { toast } from '../lib/toast.ts';
+import { Player } from './Player.tsx';
 
 export function MomWatch({ id }: { id: string }) {
   const { api } = useApp();
@@ -45,19 +46,9 @@ export function MomWatch({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <div class="player">
-              {api.demo || v.id.startsWith('demo') ? (
-                <div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div>
-              ) : (
-                <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&hl=vi`}
-                  title={v.title}
-                  allow="encrypted-media; picture-in-picture; fullscreen"
-                  referrerpolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                />
-              )}
-            </div>
+            {api.demo || v.id.startsWith('demo') ? (
+              <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
+            ) : <Player id={v.id} title={v.title} />}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
             {v.risk.level === 'WARN' && (

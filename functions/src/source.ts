@@ -15,6 +15,15 @@ export interface Source {
 }
 
 const BASE = 'https://www.googleapis.com/youtube/v3/';
+/** YouTube trả 200 cho /shorts/<id> nếu là Shorts, chuyển hướng (303) nếu là video thường. Lỗi mạng: null (không đoán). */
+async function probeShort(id: string): Promise<boolean | null> {
+  try {
+    const r = await fetch(`https://www.youtube.com/shorts/${encodeURIComponent(id)}`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(5_000) });
+    if (r.status === 200) return true;
+    if (r.status >= 300 && r.status < 400) return false;
+    return null;
+  } catch { return null; }
+}
 /** "PT1H2M3S" → 3723 */
 const isoDuration = (d?: string) => {
   const m = d?.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
@@ -60,7 +69,7 @@ export function youtubeSource(key: string): Source {
       return out;
     }),
     // Chi tiết video (để biết có nhúng được không): đệm 6 giờ
-    videos: (ids) => cachedMany('vid2', ids, 6 * HOUR, async (missing) => {
+    videos: (ids) => cachedMany('vid3', ids, 6 * HOUR, async (missing) => {
       const out = new Map<string, VideoInfo>();
       for (const part of chunk(missing, 50)) {
         const d = await yt('videos', { part: 'snippet,status,contentDetails', id: part.join(','), maxResults: '50' });
@@ -81,6 +90,15 @@ export function youtubeSource(key: string): Source {
             durationSec: isoDuration(v.contentDetails?.duration),
           });
         }
+      }
+      // Chỉ video ≤ 3 phút mới có thể là Shorts: hỏi YouTube cho chắc (link /shorts/ trả 200 nếu đúng là Shorts)
+      const maybe = [...out.values()].filter((v) => v.durationSec && v.durationSec <= 180).map((v) => v.id);
+      if (maybe.length) {
+        const shorts = await cachedMany('short', maybe, 30 * 24 * HOUR, async (ids) => {
+          const res = await Promise.all(ids.map(async (id) => [id, await probeShort(id)] as const));
+          return new Map(res.filter(([, r]) => r != null) as [string, boolean][]);
+        });
+        for (const [id, isS] of shorts) { const v = out.get(id); if (v && isS) v.short = true; }
       }
       return out;
     }),

@@ -125,9 +125,8 @@ test('cả thể loại truyện đời / drama AI, không chỉ mấy tiêu đ�
   assert.equal(junkDrama('Canh chua cá lóc kiểu miền Tây, nấu 20 phút là xong', 'Bếp Nhà Lan', 600), undefined);
   assert.equal(junkDrama('Bản tin tối: mưa lớn khiến nhiều tuyến phố ngập', 'Bản tin Tối Nay', 1800), undefined);
 });
-test('không hiện Shorts', () => {
-  assert.ok(isShort({ title: 'Mẹo hay', durationSec: 45 }));
-  assert.ok(isShort({ title: 'Mẹo hay #shorts' }));
-  assert.ok(!isShort({ title: 'Bài giảng Chúa Nhật', durationSec: 2700 }));
-  assert.ok(!isShort({ title: 'Trực tiếp', durationSec: 0 }));
+test('chỉ ẩn Shorts thật, không ẩn video ngắn thường', () => {
+  assert.ok(isShort({ short: true }));
+  assert.ok(!isShort({}));
+  assert.ok(!isShort({ short: false }));
 });
