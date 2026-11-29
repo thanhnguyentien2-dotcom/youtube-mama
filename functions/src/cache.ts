@@ -2,6 +2,7 @@
 // Mỗi bản ghi có trường expireAt, bật TTL policy cho collection "cache" để Firestore tự dọn.
 import { createHash } from 'node:crypto';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { singleFlight } from './guard.ts';
 
 export const HOUR = 3_600_000;
 const db = () => getFirestore();
@@ -26,6 +27,11 @@ export async function cached<T>(ns: string, key: string, ttlMs: number, fn: () =
   const id = docId(ns, key);
   const m = memGet<T>(id);
   if (m !== undefined) return m;
+  // Nhiều yêu cầu cùng lúc hỏi cùng một thứ: chỉ gọi YouTube một lần
+  return singleFlight('cache:' + id, () => fill(id, ns, ttlMs, fn));
+}
+
+async function fill<T>(id: string, ns: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
   const ref = db().collection('cache').doc(id);
   const snap = await ref.get();
   const d = snap.data();

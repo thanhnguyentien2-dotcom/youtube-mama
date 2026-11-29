@@ -22,7 +22,7 @@ service cloud.firestore {
         && request.resource.data.childName is string && request.resource.data.childName.size() <= 40
         && request.resource.data.categories is list && request.resource.data.categories.size() <= 20
         && request.resource.data.keywords is list && request.resource.data.keywords.size() <= 200
-        && request.resource.data.settings is map;
+        && request.resource.data.settings is map && request.resource.data.settings.size() <= 20;
       allow create, delete: if false;
 
       match /trusted/{channelId} {
@@ -53,14 +53,16 @@ service cloud.firestore {
         allow read, delete: if isChild(fid);
         allow create, update: if isChild(fid)
           && request.resource.data.keys().hasOnly(['token', 'createdAt', 'userAgent'])
-          && request.resource.data.token == tokenId;
+          && request.resource.data.token == tokenId
+          && tokenId.size() <= 4096
+          && (!('userAgent' in request.resource.data) || (request.resource.data.userAgent is string && request.resource.data.userAgent.size() <= 300));
       }
       match /usage/{day} {
         allow read, write: if false;
       }
     }
 
-    // cache, linkCodes, linkAttempts, channelReports: chỉ máy chủ dùng
+    // cache, linkCodes, rateLimits, channelReports: chỉ máy chủ dùng
     match /{document=**} {
       allow read, write: if false;
     }

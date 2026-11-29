@@ -91,6 +91,21 @@ Nếu đặt `YOUTUBE_API_KEY = demo`, máy chủ sẽ dùng dữ liệu mẫu. 
 
 > Lưu ý: trên iPhone, app ở màn hình chính có bộ nhớ riêng, tách khỏi Safari. Vì vậy cần thêm ra màn hình chính **trước**, rồi mới nối máy.
 
+## Bảo mật và chống lạm dụng
+
+| Mối nguy | Cách chặn |
+|---|---|
+| Gửi dồn dập / nhiều yêu cầu cùng lúc | Mỗi tài khoản tối đa 4 yêu cầu chạy cùng lúc và 20 yêu cầu / 10 giây; mỗi IP 60 yêu cầu / 10 giây (`functions/src/guard.ts`) |
+| Bấm 2 lần, mạng gửi lại | Yêu cầu giống hệt nhau đang chạy được gộp làm một (trang chủ, tìm, mở video, hỏi con, bộ đệm YouTube) |
+| Tốn quota YouTube | Tìm: 10 lần / phút / máy và 60 lần / ngày / gia đình; tối đa 60 kênh tin cậy; xem trước kênh 20 lần / 10 phút |
+| Hoá đơn Gemini | Tối đa 1.000 lần gọi / ngày cho cả hệ thống (đổi bằng biến `MAX_GEMINI_CALLS_PER_DAY`); hết thì chỉ chấm theo quy tắc |
+| Dò mã nối máy 6 số | Mỗi gia đình chỉ 1 mã còn hạn (10 phút), tạo tối đa 10 mã / giờ; mỗi máy sai tối đa 10 lần / giờ, mỗi IP thử 20 lần / giờ, cả hệ thống sai quá 100 lần / giờ thì tạm khoá nối máy |
+| Hỏi con liên tục | 20 câu / giờ, tối đa 30 câu chưa trả lời |
+| Hoá đơn Cloud Functions | Tối đa 10 instance x 40 yêu cầu cùng lúc |
+| Dữ liệu bậy | Kiểm tra mã kênh/video/câu hỏi, cắt độ dài chuỗi; Firestore rules giới hạn kích thước |
+
+Các bộ đếm nằm ở collection `rateLimits` và tự xoá nhờ TTL policy trên trường `expireAt`.
+
 ## Giới hạn đã biết
 - Trình phát YouTube nhúng vẫn có thể hiện video gợi ý **cùng kênh** khi video kết thúc. YouTube không cho tắt hẳn và app không được phép che lên trình phát.
 - Gemini chỉ đọc tiêu đề và mô tả. API chính thức không cho tải phụ đề video của người khác.
