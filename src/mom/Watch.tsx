@@ -13,6 +13,7 @@ export function MomWatch({ id }: { id: string }) {
   const [asking, setAsking] = useState(false);
   /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
   const [fresh, setFresh] = useState(false);
+  const { trustedOnly } = momPrefs.use();
 
   useEffect(() => {
     let alive = true;
@@ -23,10 +24,11 @@ export function MomWatch({ id }: { id: string }) {
         if (!alive) return;
         const cached = videoCache.get(id);
         // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
-        if (!cached || (momPrefs.get().trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        if (!cached || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        else setFresh(true); // mất mạng, chế độ thường: vẫn xem như trước
       });
     return () => { alive = false; };
-  }, [id]);
+  }, [id, trustedOnly]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
   const canPlay = !!v && (fresh || v.risk.level === 'TRUSTED');
 

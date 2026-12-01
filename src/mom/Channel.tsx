@@ -4,6 +4,7 @@ import { remember, useApp } from '../lib/ctx.ts';
 import { goBack } from '../lib/router.ts';
 import { ApprovedMark, Loading, VideoList, WithMark } from '../components.tsx';
 
+/** Chỉ nhớ trang của kênh con đã duyệt; kênh khác luôn hỏi lại máy chủ (con có thể vừa đổi chế độ). */
 const cache = new Map<string, ChannelPage>();
 const fmtSubs = (n: number) => n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString('vi-VN')} nghìn` : String(n);
 
@@ -17,7 +18,7 @@ export function MomChannel({ id }: { id: string }) {
     setErr('');
     if (cache.has(id)) { setPage(cache.get(id)!); return; }
     setPage(null);
-    api.channelPage(id).then((p) => { if (!p.locked && !p.blocked) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
+    api.channelPage(id).then((p) => { if (p.trusted) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
   }, [id]);
 
   const ch = page?.channel;
