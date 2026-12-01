@@ -35,13 +35,16 @@ export function MomWatch({ id }: { id: string }) {
       </header>
       <main class="wrap wt">
         {v === undefined ? <Loading /> : v === null ? (
-          <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+          <>
+            <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+            <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
+          </>
         ) : v.risk.notApproved ? (
           <>
             <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ muốn xem thì bấm “Hỏi con”.</div>
             <div class="actbar">
               <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
-              <button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button>
+              <button class="big sec" onClick={() => navigate('/')}>Trang chủ</button>
             </div>
           </>
         ) : v.risk.level === 'HIDE' ? (
@@ -50,7 +53,10 @@ export function MomWatch({ id }: { id: string }) {
               <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
-            <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>
+            <div class="actbar">
+              <button class="big pri" onClick={() => navigate('/')}>Trang chủ</button>
+              <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />
+            </div>
           </>
         ) : (
           <>

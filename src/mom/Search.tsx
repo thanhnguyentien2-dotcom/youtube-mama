@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
-import { goBack } from '../lib/router.ts';
+import { goBack, navigate } from '../lib/router.ts';
 import { Loading, SearchBox, VideoList } from '../components.tsx';
 import { momPrefs } from '../lib/momPrefs.ts';
 
@@ -35,8 +35,12 @@ export function MomSearch({ q }: { q: string }) {
         {hiddenText && (
           <div class="note">🛡 {hiddenText}</div>
         )}
-        {err ? <div class="empty">{err}</div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
-          <VideoList videos={res.videos} empty="Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé." />
+        {err ? <div class="empty">{err}<br /><button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button></div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
+          res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
+          <div class="empty">Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé.
+            <br /><button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button>
+          </div>
+        )
         )}
       </main>
     </div>

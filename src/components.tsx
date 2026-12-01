@@ -29,6 +29,13 @@ export function ApprovedMark({ class: cls = '' }: { class?: string }) {
   );
 }
 
+/** Chữ kèm dấu tích xanh, dấu tích không bị rớt một mình xuống dòng dưới. */
+export function WithMark({ text, mark }: { text: string; mark: boolean }) {
+  if (!mark) return <>{text}</>;
+  const i = text.trimEnd().lastIndexOf(' ');
+  return <>{text.slice(0, i + 1)}<span class="nowrap">{text.slice(i + 1).trimEnd()}{' '}<ApprovedMark /></span></>;
+}
+
 /** Nhãn trên ảnh video: chỉ hiện khi cần mẹ để ý. Kênh con đã duyệt dùng dấu tích xanh nhỏ. */
 export function RiskBadge({ risk }: { risk: Risk }) {
   if (risk.level === 'TRUSTED') return <ApprovedMark class="on-thumb" />;

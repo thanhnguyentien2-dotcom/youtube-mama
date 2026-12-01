@@ -156,7 +156,7 @@ function General({ fam }: { fam: Family }) {
       <ul class="catlist">
         {cats.map((c, i) => (
           <li key={c}>
-            <span class="cname">{c}<span class="muted"> · {used(c)} kênh</span></span>
+            <span class="cname">{c} <span class="muted nowrap">· {used(c)} kênh</span></span>
             <button class="ibtn" disabled={i === 0} aria-label={`Đưa ${c} lên trước`} onClick={() => move(i)}>↑</button>
             <button class="ibtn" aria-label={`Đổi tên ${c}`} onClick={() => rename(c)}>✎</button>
             <button class="ibtn" aria-label={`Xoá ${c}`} onClick={() => remove(c)}>×</button>
@@ -164,7 +164,7 @@ function General({ fam }: { fam: Family }) {
         ))}
       </ul>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (cat.trim()) { saveCats([...cats, cat]); setCat(''); } }}>
-        <input placeholder="Thêm chủ đề, ví dụ: Phật pháp" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
+        <input placeholder="Chủ đề mới, ví dụ: Thể dục" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
         <button class="btn">Thêm</button>
       </form>
     </section>

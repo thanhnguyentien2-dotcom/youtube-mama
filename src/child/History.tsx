@@ -27,7 +27,7 @@ export function History() {
             </a>
             <div>
               <div class="t">{h.video.title}</div>
-              <div class="muted">{h.video.channelTitle} · {clock(h.watchedAt)} <RiskBadge risk={h.video.risk} /></div>
+              <div class="muted">{h.video.channelTitle} · <span class="nowrap">{clock(h.watchedAt)}</span> <RiskBadge risk={h.video.risk} /></div>
               {h.video.risk.level === 'WARN' && <ul class="reasons">{h.video.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
             </div>
           </li>
