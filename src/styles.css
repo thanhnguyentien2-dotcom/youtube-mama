@@ -296,3 +296,17 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .plyr-box .plyr__control--overlaid { padding: 28px; }
 .plyr-box .plyr__control--overlaid svg { width: 34px; height: 34px; }
 .plyr--fullscreen-fallback { z-index: 1000; }
+
+/* Cỡ chữ con chọn cho máy của mẹ (Vừa / To / Rất to) */
+.mom { zoom: var(--mom-zoom, 1); }
+.unapproved.big-note { margin: 24px 0; padding: 18px; font-size: 21px; line-height: 1.45; }
+/* Thẻ câu hỏi của con: nút "An toàn + duyệt kênh" chiếm cả hàng */
+.abtns .btn.wide2 { grid-column: 1 / -1; }
+.btn.okl { background: var(--ok); border-color: var(--ok-line); color: var(--ok-ink); }
+.tag.warnt { background: var(--warn); color: var(--warn-ink); }
+.qbody .muted .okmark { width: 18px; height: 18px; vertical-align: -3px; }
+.qbody .muted .okmark svg { width: 13px; height: 13px; }
+.seg { display: flex; gap: 8px; margin: 6px 0 4px; }
+.seg button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-weight: 700; }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.top .sub { margin: 0; }

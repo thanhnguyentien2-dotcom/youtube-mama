@@ -3,6 +3,7 @@ import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goBack } from '../lib/router.ts';
 import { Loading, SearchBox, VideoList } from '../components.tsx';
+import { momPrefs } from '../lib/momPrefs.ts';
 
 const cache = new Map<string, SearchResult>();
 
@@ -10,6 +11,7 @@ export function MomSearch({ q }: { q: string }) {
   const { api } = useApp();
   const [res, setRes] = useState<SearchResult | null>(cache.get(q) ?? null);
   const [err, setErr] = useState('');
+  const { trustedOnly } = momPrefs.use();
 
   useEffect(() => {
     if (!q) return;
@@ -29,6 +31,7 @@ export function MomSearch({ q }: { q: string }) {
       </header>
       <main class="wrap">
         <h2 class="rtitle">Kết quả cho “{q}”</h2>
+        {trustedOnly && <p class="hint">Chỉ tìm trong các kênh con đã chọn cho mẹ.</p>}
         {hiddenText && (
           <div class="note">🛡 {hiddenText}</div>
         )}

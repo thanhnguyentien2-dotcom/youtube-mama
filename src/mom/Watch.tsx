@@ -36,6 +36,14 @@ export function MomWatch({ id }: { id: string }) {
       <main class="wrap wt">
         {v === undefined ? <Loading /> : v === null ? (
           <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+        ) : v.risk.notApproved ? (
+          <>
+            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ muốn xem thì bấm “Hỏi con”.</div>
+            <div class="actbar">
+              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
+              <button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button>
+            </div>
+          </>
         ) : v.risk.level === 'HIDE' ? (
           <>
             <div class="alert"><strong>⚠ Video này đã bị ẩn để mẹ không phải xem</strong>

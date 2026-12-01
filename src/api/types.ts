@@ -1,5 +1,5 @@
 import type {
-  BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem,
+  TextSize, BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem,
 } from '../../shared/types.ts';
 
 export type Role = 'none' | 'mom' | 'child';
@@ -7,14 +7,23 @@ export interface Session { role: Role; familyId?: string; displayName?: string; 
 export type Unsub = () => void;
 export type PushState = 'on' | 'off' | 'denied' | 'unsupported' | 'need-install';
 
-export interface Feed { videos: VideoItem[]; categories: string[]; childName: string }
+export interface Feed {
+  videos: VideoItem[]; categories: string[]; childName: string;
+  /** Con bật "mẹ chỉ xem kênh con đã duyệt": ẩn ô tìm kiếm */
+  trustedOnly?: boolean;
+  textSize?: TextSize;
+}
 export interface SearchResult {
   videos: VideoItem[];
   /** Video bị ẩn vì có dấu hiệu lừa đảo / tà giáo */
   hiddenCount: number;
 }
 export interface ChannelPreview { channel: ChannelInfo; videos: VideoItem[] }
-export interface ChannelPage { channel: ChannelInfo; trusted: boolean; blocked: boolean; videos: VideoItem[]; hiddenCount: number }
+export interface ChannelPage {
+  channel: ChannelInfo; trusted: boolean; blocked: boolean; videos: VideoItem[]; hiddenCount: number;
+  /** Con bật "mẹ chỉ xem kênh con đã duyệt" và kênh này chưa duyệt */
+  locked?: boolean;
+}
 
 export interface Api {
   demo: boolean;
@@ -39,7 +48,8 @@ export interface Api {
   onTrusted(cb: (t: TrustedChannel[]) => void): Unsub;
   onBlocked(cb: (b: BlockedChannel[]) => void): Unsub;
   onDevices(cb: (d: LinkedDevice[]) => void): Unsub;
-  answer(questionId: string, verdict: 'safe' | 'unsafe', block: boolean): Promise<void>;
+  /** trust: an toàn và duyệt luôn kênh (mẹ thấy video kênh này ở trang chủ) */
+  answer(questionId: string, verdict: 'safe' | 'unsafe', block: boolean, trust?: boolean): Promise<void>;
   previewChannel(input: string): Promise<ChannelPreview>;
   addTrusted(channelId: string, categories: string[]): Promise<void>;
   setTrustedCategories(channelId: string, categories: string[]): Promise<void>;

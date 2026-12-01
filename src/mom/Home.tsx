@@ -5,6 +5,7 @@ import { navigate } from '../lib/router.ts';
 import { Loading, SearchBox, VideoList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
+import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
@@ -17,11 +18,12 @@ export function MomHome() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [cat, setCat] = useState(lastCat);
+  const { trustedOnly } = momPrefs.use();
 
   const load = () => {
     setErr(''); setBusy(true);
     api.homeFeed()
-      .then((f) => { feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
       .catch((e) => setErr(e.message))
       .finally(() => setBusy(false));
   };
@@ -43,7 +45,7 @@ export function MomHome() {
     <div class="mom">
       <header class="top">
         <h1>YouTube của Mẹ</h1>
-        <SearchBox />
+        {trustedOnly ? <p class="sub">Video từ các kênh {childOf(feed?.childName)} đã chọn cho mẹ</p> : <SearchBox />}
         {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý của con</button>}
       </header>
       {cats.length > 2 && (
@@ -53,7 +55,7 @@ export function MomHome() {
       )}
       <main class="wrap">
         <AnswerBanners />
-        {api.demo && (
+        {api.demo && !trustedOnly && (
           <div class="try">Thử tìm:{DEMO_SEARCH_SUGGESTIONS.map((w) => (
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
           ))}</div>
@@ -73,3 +75,6 @@ export function MomHome() {
     </div>
   );
 }
+
+/** Tên mẹ gọi con, viết thường nếu chỉ là "Con" để đứng giữa câu. */
+const childOf = (name?: string) => (!name || name.toLowerCase() === 'con' ? 'con' : name);

@@ -15,7 +15,8 @@ export function AnswerBanners() {
       {qs.map((q) => {
         const safe = q.status === 'safe';
         const head = safe ? 'Con trả lời: An toàn ✓' : 'Con dặn: Đừng tin video này ✗';
-        const extra = !safe && q.blockedChannel ? ' Con đã chặn kênh này.' : '';
+        const extra = !safe && q.blockedChannel ? ' Con đã chặn kênh này.'
+          : safe && q.trustedChannel ? ` Con đã thêm kênh ${q.video.channelTitle} vào trang chủ của mẹ.` : '';
         const speech = `${head.replace(/[✓✗]/g, '')}. Video: ${q.video.title}.${extra}${safe ? '' : ' Mẹ đừng làm theo, đừng mua hàng hay chuyển tiền theo video này.'}`;
         return (
           <section key={q.id} class={'answer ' + (safe ? 'safe' : 'unsafe')} aria-live="polite">

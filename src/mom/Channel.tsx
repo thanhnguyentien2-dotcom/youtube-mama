@@ -41,6 +41,8 @@ export function MomChannel({ id }: { id: string }) {
             </div>
             {page.blocked ? (
               <div class="alert"><strong>⛔ Kênh này con đã chặn</strong>Mẹ đừng xem kênh này nhé.</div>
+            ) : page.locked ? (
+              <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video ở trang chủ nhé.</div>
             ) : (
               <>
                 {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</div>}

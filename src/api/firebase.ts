@@ -120,7 +120,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
     onTrusted: (cb) => onSnapshot(collection(...fam('trusted')), (s) => cb(list<TrustedChannel>(s).map((t) => ({ ...t, categories: channelCategories(t) })).sort((a, b) => a.title.localeCompare(b.title, 'vi')))),
     onBlocked: (cb) => onSnapshot(collection(...fam('blocked')), (s) => cb(list<BlockedChannel>(s).sort((a, b) => b.blockedAt - a.blockedAt))),
     onDevices: (cb) => onSnapshot(collection(...fam('devices')), (s) => cb(list<LinkedDevice>(s))),
-    answer: async (questionId, verdict, block) => { await call('answer', { questionId, verdict, block }); },
+    answer: async (questionId, verdict, block, trust = false) => { await call('answer', { questionId, verdict, block, trust }); },
     previewChannel: (input) => call('previewChannel', { input }),
     channelPage: (channelId) => call('channelPage', { channelId }),
     addTrusted: async (channelId, categories) => { await call('addTrusted', { channelId, categories }); },
