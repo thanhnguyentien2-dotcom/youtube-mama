@@ -9,17 +9,22 @@ const cache = new Map<string, SearchResult>();
 
 export function MomSearch({ q }: { q: string }) {
   const { api } = useApp();
-  const [res, setRes] = useState<SearchResult | null>(cache.get(q) ?? null);
-  const [err, setErr] = useState('');
   const { trustedOnly } = momPrefs.use();
+  // Kết quả nhớ theo cả chế độ "chỉ kênh đã duyệt", để đổi chế độ thì tìm lại
+  const key = (trustedOnly ? 'only:' : 'all:') + q;
+  const [res, setRes] = useState<SearchResult | null>(cache.get(key) ?? null);
+  const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!q) return;
+    let alive = true;
     setErr('');
-    if (cache.has(q)) { setRes(cache.get(q)!); return; }
+    if (cache.has(key)) { setRes(cache.get(key)!); return; }
     setRes(null);
-    api.search(q).then((r) => { cache.set(q, r); remember(r.videos); setRes(r); }).catch((e) => setErr(e.message));
-  }, [q]);
+    api.search(q).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
+      .catch((e) => { if (alive) setErr(e.message); });
+    return () => { alive = false; };
+  }, [key]);
 
   const hiddenText = res?.hiddenCount ? `Đã ẩn ${res.hiddenCount} video có dấu hiệu lừa đảo hoặc sai lệch.` : '';
 

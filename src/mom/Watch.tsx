@@ -5,20 +5,30 @@ import { goBack, navigate } from '../lib/router.ts';
 import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { toast } from '../lib/toast.ts';
 import { Player } from './Player.tsx';
+import { momPrefs } from '../lib/momPrefs.ts';
 
 export function MomWatch({ id }: { id: string }) {
   const { api } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
   const [asking, setAsking] = useState(false);
+  /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
+  const [fresh, setFresh] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    setV(videoCache.get(id));
+    setV(videoCache.get(id)); setFresh(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
-    api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); } })
-      .catch(() => { if (alive && !videoCache.has(id)) setV(null); });
+    api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
+      .catch(() => {
+        if (!alive) return;
+        const cached = videoCache.get(id);
+        // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
+        if (!cached || (momPrefs.get().trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+      });
     return () => { alive = false; };
   }, [id]);
+  // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
+  const canPlay = !!v && (fresh || v.risk.level === 'TRUSTED');
 
   const ask = async () => {
     setAsking(true);
@@ -62,7 +72,7 @@ export function MomWatch({ id }: { id: string }) {
           <>
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : <Player id={v.id} title={v.title} />}
+            ) : canPlay ? <Player id={v.id} title={v.title} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
             {v.risk.level === 'WARN' && (

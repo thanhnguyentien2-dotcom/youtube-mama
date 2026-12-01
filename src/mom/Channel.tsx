@@ -17,7 +17,7 @@ export function MomChannel({ id }: { id: string }) {
     setErr('');
     if (cache.has(id)) { setPage(cache.get(id)!); return; }
     setPage(null);
-    api.channelPage(id).then((p) => { cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
+    api.channelPage(id).then((p) => { if (!p.locked && !p.blocked) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
   }, [id]);
 
   const ch = page?.channel;

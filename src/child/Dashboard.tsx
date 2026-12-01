@@ -10,7 +10,8 @@ export function Dashboard({ questions }: { questions?: Question[] }) {
   const { api } = useApp();
   const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
   const fam = useLive<Family>((cb) => api.onFamily(cb));
-  if (!questions) return <p class="muted">Đang tải…</p>;
+  // Chờ đủ danh sách kênh và cài đặt, để không lỡ hiện nút "An toàn" sai khi mẹ chỉ xem kênh đã duyệt
+  if (!questions || !trusted || !fam) return <p class="muted">Đang tải…</p>;
   const trustedIds = new Set((trusted ?? []).map((t) => t.id));
   const trustedOnly = fam?.settings?.trustedOnly === true;
   const pending = questions.filter((q) => q.status === 'pending');
@@ -19,7 +20,7 @@ export function Dashboard({ questions }: { questions?: Question[] }) {
     <>
       <h2>Mẹ đang hỏi ({pending.length})</h2>
       {!pending.length && <div class="aempty">Chưa có câu hỏi nào. Khi mẹ bấm “Hỏi con video này”, câu hỏi sẽ hiện ở đây.</div>}
-      {pending.map((q) => <QuestionCard key={q.id} q={q} approved={!trusted || trustedIds.has(q.video.channelId)} trustedOnly={trustedOnly} />)}
+      {pending.map((q) => <QuestionCard key={q.id} q={q} approved={trustedIds.has(q.video.channelId)} trustedOnly={trustedOnly} />)}
       {done.length > 0 && (
         <>
           <h2>Đã trả lời</h2>
