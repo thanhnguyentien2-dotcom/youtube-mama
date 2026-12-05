@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ChannelPage } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goBack } from '../lib/router.ts';
+import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { ApprovedMark, Loading, VideoList, WithMark } from '../components.tsx';
 
 /** Chỉ nhớ trang của kênh con đã duyệt; kênh khác luôn hỏi lại máy chủ (con có thể vừa đổi chế độ). */
@@ -10,7 +11,9 @@ const fmtSubs = (n: number) => n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', {
 
 /** Trang kênh: mẹ bấm tên kênh để xem các video mới của kênh đó. */
 export function MomChannel({ id }: { id: string }) {
-  const { api } = useApp();
+  const { api, session } = useApp();
+  const prefs = momPrefs.use();
+  const kid = session.role === 'mom' && isKid(prefs);
   const [page, setPage] = useState<ChannelPage | null>(cache.get(id) ?? null);
   const [err, setErr] = useState('');
 
@@ -23,7 +26,7 @@ export function MomChannel({ id }: { id: string }) {
 
   const ch = page?.channel;
   return (
-    <div class="mom">
+    <div class={kid ? "mom kid" : "mom"}>
       <header class="top slim">
         <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
       </header>
@@ -42,6 +45,8 @@ export function MomChannel({ id }: { id: string }) {
             </div>
             {page.blocked ? (
               <div class="alert"><strong>⛔ Kênh này con đã chặn</strong>Mẹ đừng xem kênh này nhé.</div>
+            ) : page.locked && kid ? (
+              <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này bố mẹ chưa chọn cho bé. Bé xem video ở trang chủ nhé.</div>
             ) : page.locked ? (
               <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video ở trang chủ nhé.</div>
             ) : (

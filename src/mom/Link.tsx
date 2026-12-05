@@ -31,7 +31,7 @@ export function LinkScreen({ initialCode = '' }: { initialCode?: string }) {
       <header class="top">
         <button class="back-top" onClick={() => navigate('/')}>← Quay lại</button>
         <h1>Nối với máy của con</h1>
-        <p>Con mở app trên máy của con, vào <b>Cài đặt → Nối máy của mẹ</b> để lấy mã.</p>
+        <p>Con mở app trên máy của con, vào <b>Cài đặt → Nối máy người xem</b> để lấy mã.</p>
       </header>
       <main class="wrap">
         {safariOnly && <InstallHint />}

@@ -18,6 +18,8 @@ export function demoData(now = Date.now()) {
     x: { id: 'demoX', title: 'Sức Khỏe Vàng 247', handle: '@suckhoevang247', publishedAt: ago(55, now), videoCount: 410 },
     y: { id: 'demoY', title: 'Tin Nóng Mỗi Giờ', handle: '@tinnongmoigio', publishedAt: ago(90, now), videoCount: 520 },
     z: { id: 'demoZ', title: 'Mẹo Hay Cuộc Sống', handle: '@meohaycuocsong', publishedAt: ago(400, now), videoCount: 150 },
+    k: { id: 'demoK', title: 'Vườn Cổ Tích Nhỏ', handle: '@vuoncotichnho', publishedAt: ago(2400, now), videoCount: 380, categories: ['Thiếu nhi'], trustedByDefault: true },
+    h: { id: 'demoH', title: 'Bé Vui Học Chữ', handle: '@bevuihocchu', publishedAt: ago(1800, now), videoCount: 260, categories: ['Thiếu nhi'], trustedByDefault: true },
     w: { id: 'demoW', title: 'Sống Khỏe Tuổi Vàng', handle: '@songkhoetuoivang', publishedAt: ago(120, now), videoCount: 60 },
   };
   const rows: [string, string, string, number, string][] = [
@@ -39,6 +41,11 @@ export function demoData(now = Date.now()) {
     ['demo17', 'v', 'SỐC!! Tiên tri ngày tận thế là tháng sau, ai chưa nghe sẽ hối hận', 0.4, 'Đức Chúa Trời Mẹ đã đến. Dâng tiền để được cứu, liên hệ Zalo 0987654321.'],
     ['demo19', 'y', 'Cô vợ bé nhỏ của tổng tài - trọn bộ phim ngắn Trung Quốc', 0.6, ''],
     ['demo18', 'z', 'Bài giảng về lòng biết ơn trong cuộc sống', 2.5, ''],
+    ['demo20', 'k', 'Truyện cổ tích: Chú thỏ con biết nhường nhịn', 0.8, ''],
+    ['demo21', 'h', 'Bé học chữ cái A Ă Â qua bài hát vui', 1.6, ''],
+    ['demo22', 'k', 'Bài hát thiếu nhi: Cả nhà thương nhau', 3, ''],
+    ['demo23', 'h', 'Đếm số từ 1 đến 10 cùng các con vật', 4.5, ''],
+    ['demo24', 'k', 'Vì sao trời có cầu vồng? Khoa học vui cho bé', 6, ''],
     ['demo16', 'z', 'Cách nấu cháo dinh dưỡng cho người huyết áp cao', 5, 'Món ăn tham khảo.'],
   ];
   const videos: VideoInfo[] = rows.map(([id, c, title, d, description]) => ({

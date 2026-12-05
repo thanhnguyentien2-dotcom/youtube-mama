@@ -6,6 +6,7 @@
 - Khi tìm kiếm, mỗi video được chấm điểm rủi ro: kênh con đã duyệt có **dấu tích xanh** cạnh tên kênh, video đáng ngờ có nhãn **⚠ Cẩn thận**, hoặc bị **ẩn hẳn** nếu có nhiều dấu hiệu lừa đảo hay làm bằng AI.
 - Mỗi lời cảnh báo đều có nút **“Nghe”** để máy đọc to cho mẹ.
 - Một kênh có thể thuộc **nhiều chủ đề** (ví dụ vừa Nấu ăn vừa Sức khỏe).
+- **Nhiều người xem, có cả trẻ nhỏ**: mỗi máy đã nối là một người xem, chế độ *Người lớn tuổi* hoặc *Trẻ em*. Máy của bé chỉ thấy kênh có chủ đề **Thiếu nhi**, không có ô tìm kiếm, không mở được video ngoài danh sách (máy chủ kiểm tra), và có giới hạn phút xem mỗi ngày.
 - Mẹ bấm **“Hỏi con video này”** thì máy của con nhận thông báo. Con trả lời là “An toàn”, “Đừng tin” hoặc “Đừng tin + chặn kênh”.
 
 Bản dùng thử bằng dữ liệu mẫu (GitHub Pages): xem đường link ở mục *About* của repo.
@@ -50,12 +51,12 @@ families/{childUid}                { childName, categories[], keywords[], settin
   trusted/{channelId}              { title, handle, thumb, category }
   blocked/{channelId}              { title, handle, blockedAt }
   questions/{id}                   { videoId, video, status: pending|safe|unsafe, momUnseen, createdAt, answeredAt }
-  history/{id}                     { videoId, video (kèm risk), watchedAt }
-  devices/{momUid}                 { name, linkedAt, lastSeenAt }
+  history/{id}                     { videoId, video (kèm risk), watchedAt, deviceId }
+  devices/{momUid}                 { name, profile{mode: senior|kid, minutesPerDay}, linkedAt, lastSeenAt }
   tokens/{fcmToken}                { token, createdAt }
 channelReports/{channelId}         { families[] }   ← danh sách báo xấu chung
 cache/{ns_hash}                    { json, expireAt }  ← TTL
-linkCodes/{code}                   { familyId, expireAt }  (10 phút, dùng một lần)
+linkCodes/{code}                   { familyId, profile, expireAt }  (10 phút, dùng một lần)
 ```
 
 ---

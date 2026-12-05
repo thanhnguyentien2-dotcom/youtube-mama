@@ -3,9 +3,9 @@
 import { demoData, demoSearch } from '../../shared/demo.ts';
 import { scoreVideo } from '../../shared/risk.ts';
 import {
-  channelCategories, isShort, notApproved, textSizeOf, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
+  channelCategories, isShort, notApproved, textSizeOf, viewerOf, channelFitsViewer, kidLocked, KIDS_CATEGORY, SENIOR, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type BlockedChannel, type ChannelInfo, type Family, type HistoryEntry, type LinkedDevice, type Question,
-  type TrustedChannel, type VideoInfo, type VideoItem,
+  type TrustedChannel, type VideoInfo, type VideoItem, type ViewerProfile,
 } from '../../shared/types.ts';
 import type { Api, Role } from './types.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
@@ -18,10 +18,12 @@ interface State {
   questions: Question[];
   history: HistoryEntry[];
   devices: LinkedDevice[];
-  linkCode?: { code: string; expiresAt: number };
+  linkCode?: { code: string; expiresAt: number; profile?: ViewerProfile };
+  /** Máy đang dùng ở vai người xem (máy của mẹ hoặc máy của bé) */
+  deviceId?: string;
 }
 
-const KEY = 'ytm-demo-v1';
+const KEY = 'ytm-demo-v2';
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -31,7 +33,7 @@ export function demoApi(): Api {
 
   const fresh = (): State => ({
     role: 'none',
-    family: { id: 'demo', childUid: 'demo', childName: 'Con', categories: DEFAULT_CATEGORIES, keywords: DEFAULT_KEYWORDS, settings: DEFAULT_SETTINGS, createdAt: Date.now() },
+    family: { id: 'demo', childUid: 'demo', childName: 'Con', categories: [...DEFAULT_CATEGORIES, KIDS_CATEGORY], keywords: DEFAULT_KEYWORDS, settings: DEFAULT_SETTINGS, createdAt: Date.now() },
     trusted: channels.filter((c) => c.trustedByDefault).map((c) => ({ id: c.id, title: c.title, handle: c.handle, categories: c.categories ?? [], addedAt: Date.now() })),
     blocked: [],
     questions: [],
@@ -71,6 +73,8 @@ export function demoApi(): Api {
     return { ...v, categories: s.trusted.find((t) => t.id === v.channelId)?.categories, risk };
   };
   const findVideo = (id: string) => videos.find((v) => v.id === id);
+  const viewer = (): ViewerProfile => (s.role === 'mom' ? viewerOf(s.devices.find((d) => d.id === s.deviceId)?.profile) : SENIOR);
+  const ensureKids = () => { if (!s.family.categories.includes(KIDS_CATEGORY)) s.family = { ...s.family, categories: [...s.family.categories, KIDS_CATEGORY] }; };
 
   const resolve = (input: string): ChannelInfo | undefined => {
     const q = input.trim().toLowerCase();
@@ -86,7 +90,11 @@ export function demoApi(): Api {
       if (!/^\d{6}$/.test(code)) throw new Error('Mã phải có 6 chữ số.');
       if (s.linkCode && s.linkCode.code !== code && s.linkCode.expiresAt > Date.now()) throw new Error('Mã không đúng hoặc đã hết hạn. Mẹ nhờ con tạo mã mới nhé.');
       s.role = 'mom';
-      s.devices = [...s.devices.filter((d) => d.id !== 'demo-mom'), { id: 'demo-mom', name: 'iPhone của mẹ (dùng thử)', linkedAt: Date.now() }];
+      const profile = viewerOf(s.linkCode?.profile);
+      const kid = profile.mode === 'kid';
+      s.deviceId = kid ? 'demo-kid' : 'demo-mom';
+      const name = kid ? 'Máy của bé (dùng thử)' : 'iPhone của mẹ (dùng thử)';
+      s.devices = [...s.devices.filter((d) => d.id !== s.deviceId), { id: s.deviceId, name, profile, linkedAt: Date.now() }];
       s.linkCode = undefined;
       save();
       return { role: 'mom', familyId: 'demo' };
@@ -98,17 +106,19 @@ export function demoApi(): Api {
       const ids = new Set(s.trusted.map((t) => t.id));
       const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE')
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      const me = viewer();
       return {
-        videos: list, categories: s.family.categories, childName: s.family.childName,
+        videos: list.filter((v) => channelFitsViewer(v.categories, me)), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
     },
     async search(q) {
       await wait(500);
       const trustedIds = new Set(s.trusted.map((t) => t.id));
-      if (s.family.settings?.trustedOnly) {
+      const me = viewer();
+      if (s.family.settings?.trustedOnly || me.mode === 'kid') {
         const list = videos.filter((v) => trustedIds.has(v.channelId) && !isShort(v)).map((v) => assess(v))
-          .filter((v) => v.risk.level !== 'HIDE' && matchesQuery(q, v));
+          .filter((v) => v.risk.level !== 'HIDE' && channelFitsViewer(v.categories, me) && matchesQuery(q, v));
         return { videos: rankForMom(list), hiddenCount: 0 };
       }
       const all = demoSearch(q, videos, channels).filter((v) => !isShort(v)).map((v) => assess(v));
@@ -124,9 +134,9 @@ export function demoApi(): Api {
       const v = findVideo(id);
       if (!v) return null;
       const [marked] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));
-      const item = s.family.settings?.trustedOnly ? notApproved(marked) : marked;
-      if (s.role === 'mom' && item.risk.level !== 'HIDE' && !s.history.some((h) => h.video.id === id && h.watchedAt > Date.now() - 6 * 3_600_000)) {
-        s.history = [{ id: uid(), video: item, watchedAt: Date.now() }, ...s.history].slice(0, 150);
+      const item = viewer().mode === 'kid' ? kidLocked(marked) : s.family.settings?.trustedOnly ? notApproved(marked) : marked;
+      if (s.role === 'mom' && item.risk.level !== 'HIDE' && !s.history.some((h) => h.video.id === id && (h.deviceId ?? s.deviceId) === s.deviceId && h.watchedAt > Date.now() - 6 * 3_600_000)) {
+        s.history = [{ id: uid(), video: item, watchedAt: Date.now(), deviceId: s.deviceId }, ...s.history].slice(0, 150);
         save();
       }
       return item;
@@ -138,6 +148,10 @@ export function demoApi(): Api {
       const blocked = s.blocked.some((b) => b.id === id);
       const trusted = !blocked && s.trusted.some((t) => t.id === id);
       if (blocked) return { channel: ch, trusted, blocked, videos: [], hiddenCount: 0 };
+      const me = viewer();
+      if (me.mode === 'kid' && !(trusted && channelFitsViewer(s.trusted.find((t) => t.id === id)?.categories, me))) {
+        return { channel: ch, trusted, blocked, locked: true, videos: [], hiddenCount: 0 };
+      }
       if (!trusted && s.family.settings?.trustedOnly) return { channel: ch, trusted, blocked, locked: true, videos: [], hiddenCount: 0 };
       const all = videos.filter((v) => v.channelId === id && !isShort(v)).map((v) => assess(v));
       const visible = all.filter((v) => v.risk.level !== 'HIDE');
@@ -149,6 +163,7 @@ export function demoApi(): Api {
     },
     async ask(id) {
       await wait(400);
+      if (viewer().mode === 'kid') throw new Error('Máy của bé chưa hỏi được.');
       const v = findVideo(id);
       if (!v || s.questions.some((q) => q.video.id === id && q.status === 'pending')) return;
       s.questions = [{ id: uid(), video: assess(v), status: 'pending', momUnseen: false, createdAt: Date.now() }, ...s.questions];
@@ -199,11 +214,22 @@ export function demoApi(): Api {
     block: async (id) => { blockLocal(id); save(); },
     unblock: async (id) => { s.blocked = s.blocked.filter((b) => b.id !== id); save(); },
     updateFamily: async (patch) => { s.family = { ...s.family, ...patch }; save(); },
-    async createLinkCode() {
+    async createLinkCode(profile) {
       await wait();
-      s.linkCode = { code: String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), expiresAt: Date.now() + 10 * 60_000 };
+      const p = viewerOf(profile);
+      if (p.mode === 'kid') ensureKids();
+      s.linkCode = { code: String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), expiresAt: Date.now() + 10 * 60_000, profile: p };
       save();
-      return s.linkCode;
+      return { code: s.linkCode.code, expiresAt: s.linkCode.expiresAt };
+    },
+    async setDeviceProfile(id, patch) {
+      await wait(150);
+      const p = patch.profile && viewerOf(patch.profile);
+      if (p?.mode === 'kid') ensureKids();
+      s.devices = s.devices.map((d) => (d.id !== id ? d : {
+        ...d, ...(p ? { profile: p } : {}), ...(patch.name?.trim() ? { name: patch.name.trim().slice(0, 40) } : {}),
+      }));
+      save();
     },
     unlinkDevice: async (id) => { s.devices = s.devices.filter((d) => d.id !== id); save(); },
     pushState: async () => 'unsupported',

@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Feed } from '../api/types.ts';
+import { feedCache, remember, useApp } from '../lib/ctx.ts';
+import { navigate } from '../lib/router.ts';
+import { Loading, VideoList } from '../components.tsx';
+import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
+import { minutesLeft, watchedToday } from '../lib/screenTime.ts';
+
+/** Trang chủ của bé: chỉ video từ kênh bố mẹ chọn cho bé. Không có ô tìm kiếm, không có nút hỏi. */
+export function KidHome() {
+  const { api, session } = useApp();
+  const [feed, setFeed] = useState<Feed | null>(feedCache.feed);
+  const [err, setErr] = useState('');
+  const load = () => {
+    setErr('');
+    api.homeFeed()
+      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .catch((e) => setErr(e.message));
+  };
+  useEffect(() => { if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load(); }, []);
+
+  return (
+    <div class="mom kid">
+      <header class="top kidtop">
+        <h1><span aria-hidden="true">🌈</span> Video cho bé</h1>
+        <TimeLeft />
+        {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý</button>}
+      </header>
+      <main class="wrap">
+        {err && !feed ? (
+          <div class="empty">Chưa tải được video. <br /><button class="big sec" onClick={load}>Thử lại</button></div>
+        ) : !feed ? <Loading /> : (
+          <VideoList videos={feed.videos} empty="Bố mẹ chưa chọn video cho bé. Bé nhờ bố mẹ thêm kênh nhé." />
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** Còn bao nhiêu phút xem hôm nay */
+export function TimeLeft() {
+  const { viewer } = momPrefs.use();
+  const sec = watchedToday.use();
+  if (!viewer.minutesPerDay) return null;
+  const left = minutesLeft(viewer.minutesPerDay, sec);
+  return <p class="timeleft" role="status">⏰ Hôm nay bé còn <b>{left} phút</b> xem</p>;
+}
+
+/** Hết giờ xem hôm nay */
+export function TimeUp() {
+  return (
+    <div class="mom kid timeup">
+      <main class="wrap">
+        <div class="moon" aria-hidden="true">🌙</div>
+        <h1>Hết giờ xem rồi!</h1>
+        <p>Hôm nay bé xem đủ rồi. Mình đi chơi, đọc sách hoặc nghỉ ngơi nhé.</p>
+        <p class="muted">Hẹn bé ngày mai.</p>
+      </main>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import type {
-  TextSize, BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem,
+  TextSize, ViewerProfile, BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem,
 } from '../../shared/types.ts';
 
 export type Role = 'none' | 'mom' | 'child';
@@ -12,6 +12,8 @@ export interface Feed {
   /** Con bật "mẹ chỉ xem kênh con đã duyệt": ẩn ô tìm kiếm */
   trustedOnly?: boolean;
   textSize?: TextSize;
+  /** Hồ sơ người xem của máy này (người lớn tuổi / trẻ em) */
+  viewer?: ViewerProfile;
 }
 export interface SearchResult {
   videos: VideoItem[];
@@ -57,7 +59,9 @@ export interface Api {
   block(channelId: string): Promise<void>;
   unblock(channelId: string): Promise<void>;
   updateFamily(patch: Partial<Pick<Family, 'childName' | 'categories' | 'keywords' | 'settings'>>): Promise<void>;
-  createLinkCode(): Promise<{ code: string; expiresAt: number }>;
+  /** profile: máy sắp nối dành cho ai */
+  createLinkCode(profile?: ViewerProfile): Promise<{ code: string; expiresAt: number }>;
+  setDeviceProfile(deviceId: string, patch: { name?: string; profile?: ViewerProfile }): Promise<void>;
   unlinkDevice(deviceId: string): Promise<void>;
   pushState(): Promise<PushState>;
   enablePush(): Promise<PushState>;

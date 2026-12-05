@@ -23,7 +23,7 @@ export function MomHome() {
   const load = () => {
     setErr(''); setBusy(true);
     api.homeFeed()
-      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
       .catch((e) => setErr(e.message))
       .finally(() => setBusy(false));
   };

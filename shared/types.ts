@@ -11,6 +11,8 @@ export interface Risk {
   topic?: string;
   /** Bị ẩn vì con bật "mẹ chỉ xem kênh con đã duyệt" mà kênh này chưa duyệt */
   notApproved?: boolean;
+  /** Bị khoá vì máy này ở chế độ Trẻ em */
+  kid?: boolean;
 }
 
 export interface ChannelInfo {
@@ -83,6 +85,8 @@ export interface HistoryEntry {
   id: string;
   video: VideoItem;
   watchedAt: number;
+  /** Máy đã xem (mã máy trong devices) */
+  deviceId?: string;
 }
 
 export interface TrustedChannel {
@@ -149,6 +153,46 @@ export interface LinkedDevice {
   name: string;
   linkedAt: number;
   lastSeenAt?: number;
+  /** Ai xem trên máy này: người lớn tuổi (mặc định) hay trẻ em */
+  profile?: ViewerProfile;
+}
+
+// ---------- Hồ sơ người xem: mỗi máy đã nối là một người xem ----------
+
+/** senior: người lớn tuổi (như trước nay). kid: trẻ nhỏ, chỉ xem kênh Thiếu nhi, không tìm kiếm, có giới hạn giờ. */
+export type ViewerMode = 'senior' | 'kid';
+
+export interface ViewerProfile {
+  mode: ViewerMode;
+  /** Trẻ em: số phút được xem mỗi ngày, 0 = không giới hạn */
+  minutesPerDay?: number;
+}
+
+/** Chủ đề dành cho trẻ em. Máy ở chế độ Trẻ em chỉ thấy kênh có chủ đề này. */
+export const KIDS_CATEGORY = 'Thiếu nhi';
+export const KID_MINUTE_CHOICES = [30, 45, 60, 90, 0];
+export const DEFAULT_KID_MINUTES = 45;
+export const SENIOR: ViewerProfile = { mode: 'senior' };
+
+/** Đọc hồ sơ người xem từ dữ liệu bất kỳ (dữ liệu cũ không có hồ sơ = người lớn tuổi). */
+export function viewerOf(v: unknown): ViewerProfile {
+  const p = (v && typeof v === 'object' ? v : {}) as { mode?: unknown; minutesPerDay?: unknown };
+  if (p.mode !== 'kid') return SENIOR;
+  const m = Number(p.minutesPerDay);
+  return { mode: 'kid', minutesPerDay: KID_MINUTE_CHOICES.includes(m) ? m : DEFAULT_KID_MINUTES };
+}
+
+/** Kênh này hợp với người xem không: trẻ em chỉ kênh Thiếu nhi; người lớn tuổi thì không thấy kênh chỉ dành cho trẻ em. */
+export function channelFitsViewer(categories: string[] | undefined, p: ViewerProfile): boolean {
+  const cats = categories ?? [];
+  if (p.mode === 'kid') return cats.includes(KIDS_CATEGORY);
+  return !(cats.length > 0 && cats.every((c) => c === KIDS_CATEGORY));
+}
+
+/** Trẻ em mở video ngoài danh sách bố mẹ chọn: khoá lại. */
+export function kidLocked<T extends { risk: Risk; categories?: string[] }>(v: T): T {
+  if (v.risk.level === 'TRUSTED' && channelFitsViewer(v.categories, { mode: 'kid' })) return v;
+  return { ...v, risk: { level: 'HIDE', score: v.risk.score, reasons: ['Video này chưa được chọn cho bé.'], notApproved: true, kid: true } };
 }
 
 export const DEFAULT_KEYWORDS = [

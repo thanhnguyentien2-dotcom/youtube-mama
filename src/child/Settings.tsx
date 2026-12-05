@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { TEXT_SIZES, textSizeOf, type Family, type LinkedDevice, type TrustedChannel } from '../../shared/types.ts';
+import {
+  DEFAULT_KID_MINUTES, KID_MINUTE_CHOICES, KIDS_CATEGORY, TEXT_SIZES, textSizeOf, viewerOf,
+  type Family, type LinkedDevice, type TrustedChannel, type ViewerMode, type ViewerProfile,
+} from '../../shared/types.ts';
 import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
@@ -34,6 +37,7 @@ function LinkDevice() {
   const [qr, setQr] = useState('');
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<ViewerMode>('senior');
 
   useEffect(() => {
     if (!code) return;
@@ -44,7 +48,7 @@ function LinkDevice() {
   const make = async () => {
     setBusy(true);
     try {
-      const c = await api.createLinkCode();
+      const c = await api.createLinkCode(mode === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' });
       setCode(c);
       const url = `${location.origin}${import.meta.env.BASE_URL}#/lien-ket?code=${c.code}`;
       const qrcode = (await import('qrcode-generator')).default;
@@ -58,11 +62,17 @@ function LinkDevice() {
   const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : 0;
   return (
     <section class="asec">
-      <h2>Nối máy của mẹ</h2>
+      <h2>Nối máy người xem</h2>
+      <label class="lbl">Máy sắp nối dành cho</label>
+      <ModePicker value={mode} onChange={(m) => { setMode(m); setCode(null); }} />
+      {mode === 'kid' && (
+        <p class="muted">Máy của bé chỉ hiện kênh có chủ đề “{KIDS_CATEGORY}”, không có ô tìm kiếm, mặc định xem {DEFAULT_KID_MINUTES} phút mỗi ngày. Con nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
+      )}
       <ol class="steps">
-        <li>Trên iPhone của mẹ, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
-        <li>Mở app “YouTube Mẹ” từ màn hình chính, chọn <b>Mẹ: nhập mã của con</b>.</li>
+        <li>Trên máy {mode === 'kid' ? 'của bé' : 'của mẹ'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
+        <li>Mở app từ màn hình chính, chọn <b>Mẹ: nhập mã của con</b>.</li>
         <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
+        {mode === 'kid' && <li>Để bé không thoát ra ngoài: trên iPhone/iPad bật <b>Truy cập được hướng dẫn</b> (Cài đặt › Trợ năng), trên Android dùng <b>Ghim ứng dụng</b>.</li>}
       </ol>
       {code && left > 0 ? (
         <div class="linkbox">
@@ -71,20 +81,78 @@ function LinkDevice() {
           <p class="muted">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
         </div>
       ) : (
-        <button class="btn pri" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : 'Tạo mã cho máy của mẹ'}</button>
+        <button class="btn pri" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : mode === 'kid' ? 'Tạo mã cho máy của bé' : 'Tạo mã cho máy của mẹ'}</button>
       )}
       <h3>Máy đã nối</h3>
       {devices && !devices.length && <p class="muted">Chưa có máy nào.</p>}
       <ul class="alist">
-        {devices?.map((d) => (
-          <li key={d.id}>
-            <span class="avatar ph">📱</span>
-            <div><div class="t">{d.name}</div><div class="muted">Nối lúc {clock(d.linkedAt)}{d.lastSeenAt ? ` · mở app ${relTime(d.lastSeenAt)}` : ''}</div></div>
-            <button class="btn small" onClick={() => confirm(`Ngắt kết nối “${d.name}”? Máy đó sẽ phải nhập mã mới.`) && api.unlinkDevice(d.id)}>Ngắt</button>
-          </li>
-        ))}
+        {devices?.map((d) => <DeviceRow key={d.id} d={d} />)}
       </ul>
     </section>
+  );
+}
+
+const MODES: { key: ViewerMode; label: string; icon: string }[] = [
+  { key: 'senior', label: 'Người lớn tuổi', icon: '👵' },
+  { key: 'kid', label: 'Trẻ em', icon: '🧒' },
+];
+
+function ModePicker({ value, onChange }: { value: ViewerMode; onChange: (m: ViewerMode) => void }) {
+  return (
+    <div class="seg" role="radiogroup" aria-label="Chế độ người xem">
+      {MODES.map((m) => (
+        <button key={m.key} role="radio" aria-checked={value === m.key} onClick={() => value !== m.key && onChange(m.key)}>{m.icon} {m.label}</button>
+      ))}
+    </div>
+  );
+}
+
+const minutesLabel = (m: number) => (m ? `${m} phút` : 'Không giới hạn');
+
+/** Một máy đã nối: tên, chế độ người xem, giới hạn giờ cho bé */
+function DeviceRow({ d }: { d: LinkedDevice }) {
+  const { api } = useApp();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(d.name);
+  const p = viewerOf(d.profile);
+  const save = (patch: { name?: string; profile?: ViewerProfile }) =>
+    api.setDeviceProfile(d.id, patch).then(() => toast('Đã lưu. Máy đó sẽ đổi lần tới mở app.')).catch((e) => toast(e.message));
+  const icon = p.mode === 'kid' ? '🧒' : '📱';
+  return (
+    <li class="devrow">
+      <span class="avatar ph" aria-hidden="true">{icon}</span>
+      <div>
+        <div class="t">{d.name}</div>
+        <div class="muted">
+          {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : 'Người lớn tuổi'}
+          {d.lastSeenAt ? ` · mở app ${relTime(d.lastSeenAt)}` : ` · nối lúc ${clock(d.linkedAt)}`}
+        </div>
+      </div>
+      <button class="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Xong' : 'Sửa'}</button>
+      {open && (
+        <div class="devedit">
+          <label class="lbl" for={'dn-' + d.id}>Tên máy</label>
+          <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== d.name) save({ name: name.trim() }); }}>
+            <input id={'dn-' + d.id} value={name} maxLength={40} placeholder="Ví dụ: iPad của bé Na" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            <button class="btn">Lưu</button>
+          </form>
+          <label class="lbl">Người xem</label>
+          <ModePicker value={p.mode} onChange={(m) => save({ profile: m === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' } })} />
+          {p.mode === 'kid' && (
+            <>
+              <label class="lbl">Bé được xem mỗi ngày</label>
+              <div class="seg wrap-seg" role="radiogroup" aria-label="Thời gian xem mỗi ngày">
+                {KID_MINUTE_CHOICES.map((m) => (
+                  <button key={m} role="radio" aria-checked={(p.minutesPerDay ?? 0) === m}
+                    onClick={() => (p.minutesPerDay ?? 0) !== m && save({ profile: { mode: 'kid', minutesPerDay: m } })}>{minutesLabel(m)}</button>
+                ))}
+              </div>
+            </>
+          )}
+          <button class="btn small danger" onClick={() => confirm(`Ngắt kết nối “${d.name}”? Máy đó sẽ phải nhập mã mới.`) && api.unlinkDevice(d.id)}>Ngắt kết nối máy này</button>
+        </div>
+      )}
+    </li>
   );
 }
 

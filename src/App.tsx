@@ -14,13 +14,17 @@ import { AskSent } from './mom/AskSent.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
 import { feedCache, remember } from './lib/ctx.ts';
-import { setMomPrefs } from './lib/momPrefs.ts';
+import { isKid, momPrefs, setMomPrefs } from './lib/momPrefs.ts';
+import { timeUp, watchedToday } from './lib/screenTime.ts';
+import { KidHome, TimeUp } from './kid/Kid.tsx';
 
 export function App() {
   const [api, setApi] = useState<Api | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState('');
   const route = useRoute();
+  const prefs = momPrefs.use();
+  const watched = watchedToday.use();
 
   useEffect(() => {
     loadApi()
@@ -41,7 +45,7 @@ export function App() {
     const sync = () => {
       if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === '' || Date.now() - feedCache.at < 60_000) return;
       api.homeFeed().then((f) => {
-        setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize });
+        setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
         feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos);
       }).catch(() => { /* lỗi mạng: dùng cài đặt đã nhớ */ });
     };
@@ -56,20 +60,24 @@ export function App() {
 
   let screen;
   const [first, second] = route.parts;
+  // Máy của bé: không tìm kiếm, không hỏi; hết giờ thì chỉ còn màn hình "Hết giờ"
+  const kid = session.role === 'mom' && isKid(prefs);
   if (session.role === 'none') {
     screen = first === 'lien-ket' || first === 'me' ? <LinkScreen initialCode={route.query.get('code') ?? ''} /> : <Welcome />;
   } else if (first === 'con' && session.role === 'child') {
     screen = <ChildApp tab={second ?? ''} />;
-  } else if (first === 'tim') {
+  } else if (kid && timeUp(prefs.viewer.minutesPerDay, watched)) {
+    screen = <TimeUp />;
+  } else if (first === 'tim' && !kid) {
     screen = <MomSearch q={route.query.get('q') ?? ''} />;
   } else if (first === 'xem' && second) {
     screen = <MomWatch id={second} />;
   } else if (first === 'kenh' && second) {
     screen = <MomChannel id={second} />;
-  } else if (first === 'da-gui') {
+  } else if (first === 'da-gui' && !kid) {
     screen = <AskSent />;
   } else {
-    screen = <MomHome />;
+    screen = kid ? <KidHome /> : <MomHome />;
   }
 
   return (

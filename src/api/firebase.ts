@@ -130,7 +130,8 @@ export function firebaseApi(config: FirebaseOptions): Api {
     block: async (channelId) => { await call('block', { channelId }); },
     unblock: async (channelId) => { await call('unblock', { channelId }); },
     updateFamily: (patch) => updateDoc(doc(...fam()), patch as any),
-    createLinkCode: () => call('createLinkCode'),
+    createLinkCode: (profile) => call('createLinkCode', { profile }),
+    setDeviceProfile: async (deviceId, patch) => { await call('setDeviceProfile', { deviceId, ...patch }); },
     unlinkDevice: async (deviceId) => { await call('unlinkDevice', { deviceId }); },
 
     async pushState(): Promise<PushState> {
