@@ -37,7 +37,7 @@ export function ChildApp({ tab }: { tab: string }) {
     <div class="admin">
       <header class="atop">
         <div class="atop-row">
-          <strong><span class="brand">YouTube của Mẹ · </span>{TITLES[current]}</strong>
+          <strong><span class="brand">YouTube Mama · </span>{TITLES[current]}</strong>
           <button class="ghost" onClick={() => navigate('/')}>Xem như mẹ →</button>
         </div>
       </header>

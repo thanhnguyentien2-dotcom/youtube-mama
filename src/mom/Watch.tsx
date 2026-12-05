@@ -5,15 +5,20 @@ import { goBack, navigate } from '../lib/router.ts';
 import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { toast } from '../lib/toast.ts';
 import { Player } from './Player.tsx';
-import { momPrefs } from '../lib/momPrefs.ts';
+import { isKid, momPrefs } from '../lib/momPrefs.ts';
+import { startCounting } from '../lib/screenTime.ts';
+import { TimeLeft } from '../kid/Kid.tsx';
 
 export function MomWatch({ id }: { id: string }) {
-  const { api } = useApp();
+  const { api, session } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
   const [asking, setAsking] = useState(false);
   /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
   const [fresh, setFresh] = useState(false);
-  const { trustedOnly } = momPrefs.use();
+  const prefs = momPrefs.use();
+  // Máy của bé: chỉ video bố mẹ chọn cho bé, không có nút hỏi
+  const kid = session.role === 'mom' && isKid(prefs);
+  const trustedOnly = prefs.trustedOnly || kid;
 
   useEffect(() => {
     let alive = true;
@@ -24,13 +29,18 @@ export function MomWatch({ id }: { id: string }) {
         if (!alive) return;
         const cached = videoCache.get(id);
         // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
-        if (!cached || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        // Máy của bé: không hỏi được máy chủ thì không mở
+        if (!cached || kid || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
         else setFresh(true); // mất mạng, chế độ thường: vẫn xem như trước
       });
     return () => { alive = false; };
-  }, [id, trustedOnly]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
+  }, [id, trustedOnly, kid]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
-  const canPlay = !!v && (fresh || v.risk.level === 'TRUSTED');
+  // Máy của bé: "đã duyệt" là cho cả nhà, chưa chắc cho bé, nên luôn chờ máy chủ xác nhận
+  const canPlay = !!v && (fresh || (!kid && v.risk.level === 'TRUSTED'));
+  const playing = kid && canPlay && v!.risk.level !== 'HIDE';
+  // Bé đang xem: đếm giờ xem hôm nay
+  useEffect(() => (playing ? startCounting() : undefined), [playing]);
 
   const ask = async () => {
     setAsking(true);
@@ -41,7 +51,7 @@ export function MomWatch({ id }: { id: string }) {
   const next = v ? nextVideos(v) : [];
 
   return (
-    <div class="mom has-bar">
+    <div class={kid ? "mom kid has-bar" : "mom has-bar"}>
       <header class="top slim">
         <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
       </header>
@@ -49,6 +59,11 @@ export function MomWatch({ id }: { id: string }) {
         {v === undefined ? <Loading /> : v === null ? (
           <>
             <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+            <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
+          </>
+        ) : v.risk.kid || (kid && v.risk.level === 'HIDE') ? (
+          <>
+            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Video này bố mẹ chưa chọn cho bé. Bé xem video khác ở trang chủ nhé.</div>
             <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
           </>
         ) : v.risk.notApproved ? (
@@ -75,6 +90,7 @@ export function MomWatch({ id }: { id: string }) {
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
             ) : canPlay ? <Player id={v.id} title={v.title} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
+            {kid && <TimeLeft />}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
             {v.risk.level === 'WARN' && (
@@ -93,10 +109,10 @@ export function MomWatch({ id }: { id: string }) {
                 <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
               </section>
             )}
-            <div class="actbar">
+            {!kid && <div class="actbar">
               <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
               {v.risk.level === 'WARN' && <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />}
-            </div>
+            </div>}
           </>
         )}
       </main>

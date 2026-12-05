@@ -343,3 +343,24 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 /* Thanh dùng thử: màn hẹp bỏ chữ để không đè nội dung */
 @media (max-width: 400px) { .demobar > span { display: none; } }
 .empty .big { width: 100%; max-width: 320px; }
+
+/* ===== Hồ sơ người xem / chế độ Trẻ em ===== */
+.devrow { flex-wrap: wrap; }
+.devedit { flex: 1 0 100% !important; padding: 8px 0 4px; display: grid; gap: 6px; }
+.devedit .btn.danger { justify-self: start; margin-top: 8px; }
+.seg.wrap-seg { flex-wrap: wrap; }
+.seg.wrap-seg button { flex: 1 0 28%; }
+
+.kid { --kid-sky: #1976d2; }
+.kid .top, .kid-mode .mom::before { background: linear-gradient(135deg, #1e88e5, #8e24aa); }
+.kid .top h1 { margin-bottom: 6px; }
+.kid .timeleft { margin: 0; font-size: 18px; opacity: .95; }
+.wt .timeleft { margin: 10px 0 0; font-size: 17px; color: var(--muted, #555); }
+.kid .card .th img, .kid .card .th { border-radius: 18px; }
+.kid .card h3 { font-size: 22px; -webkit-line-clamp: 2; }
+.kid .meta { display: none; }
+.kid .grid { gap: 22px 18px; }
+.timeup main { text-align: center; padding-top: calc(60px + env(safe-area-inset-top)); }
+.timeup .moon { font-size: 96px; line-height: 1; }
+.timeup h1 { font-size: 34px; margin: 16px 0 8px; }
+.timeup p { font-size: 21px; line-height: 1.45; max-width: 420px; margin: 8px auto; }

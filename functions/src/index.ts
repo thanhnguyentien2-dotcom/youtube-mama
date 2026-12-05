@@ -1,4 +1,4 @@
-// Cloud Functions cho "YouTube của Mẹ".
+// Cloud Functions cho "YouTube Mama".
 // Một hàm callable duy nhất `api` nhận { action, ...dữ liệu } để giảm số lần khởi động lạnh.
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -7,7 +7,8 @@ import { defineSecret } from 'firebase-functions/params';
 import { randomInt } from 'node:crypto';
 import {
   channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
-  textSizeOf, notApproved, type ChannelInfo, type Family, type VideoInfo, type VideoItem,
+  textSizeOf, notApproved, viewerOf, channelFitsViewer, kidLocked, KIDS_CATEGORY, SENIOR,
+  type ViewerProfile, type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
@@ -40,6 +41,18 @@ type Role = 'child' | 'mom';
 interface Caller { uid: string; familyId: string; role: Role }
 
 const fam = (fid: string) => db.collection('families').doc(fid);
+
+/** Hồ sơ người xem của máy đang gọi. Người con xem thử thì như người lớn tuổi. */
+async function viewerProfile(c: Caller): Promise<ViewerProfile> {
+  if (c.role !== 'mom') return SENIOR;
+  const d = await fam(c.familyId).collection('devices').doc(c.uid).get();
+  return viewerOf(d.get('profile'));
+}
+
+/** Có máy ở chế độ Trẻ em thì thêm chủ đề "Thiếu nhi" để con gắn cho kênh. */
+async function ensureKidsCategory(fid: string) {
+  await fam(fid).update({ categories: FieldValue.arrayUnion(KIDS_CATEGORY) }).catch(() => {});
+}
 
 function getSource(): Source {
   const key = (YOUTUBE_API_KEY.value() || '').trim();
@@ -166,6 +179,9 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       old.docs.forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
+    // Máy sắp nối dành cho ai (người lớn tuổi / trẻ em)
+    const profile = viewerOf(req.data?.profile);
+    if (profile.mode === 'kid') await ensureKidsCategory(c.familyId);
     let code = '';
     for (let i = 0; i < 10; i++) {
       code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -173,7 +189,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
         const ref = db.collection('linkCodes').doc(code);
         const s = await tx.get(ref);
         if (s.exists && s.get('expireAt') > Date.now()) return false;
-        tx.set(ref, { familyId: c.familyId, expireAt: Date.now() + LINK_CODE_TTL, createdAt: Date.now() });
+        tx.set(ref, { familyId: c.familyId, profile, expireAt: Date.now() + LINK_CODE_TTL, createdAt: Date.now() });
         return true;
       });
       if (ok) return { code, expiresAt: Date.now() + LINK_CODE_TTL };
@@ -208,9 +224,10 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       const s = await tx.get(ref);
       if (!s.exists || s.get('expireAt') < Date.now()) return null;
       const familyId = s.get('familyId') as string;
-      const name = String(req.data?.deviceName ?? 'Điện thoại của mẹ').slice(0, 60);
+      const profile = viewerOf(s.get('profile'));
+      const name = profile.mode === 'kid' ? 'Máy của bé' : String(req.data?.deviceName ?? 'Điện thoại của mẹ').slice(0, 60);
       tx.set(db.collection('members').doc(uid), { familyId, role: 'mom', createdAt: Date.now() });
-      tx.set(fam(familyId).collection('devices').doc(uid), { name, linkedAt: Date.now() });
+      tx.set(fam(familyId).collection('devices').doc(uid), { name, profile, linkedAt: Date.now() });
       tx.delete(ref);
       return familyId;
     });
@@ -223,6 +240,21 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       throw new HttpsError('not-found', 'Mã không đúng hoặc đã hết hạn. Mẹ nhờ con tạo mã mới nhé.');
     }
     return { familyId: result, role: 'mom' };
+  },
+
+  /** Con đổi tên hoặc chế độ (người lớn tuổi / trẻ em) của một máy đã nối */
+  async setDeviceProfile(req) {
+    const c = await caller(req, 'child');
+    const deviceId = idOf(req.data?.deviceId, 128);
+    const ref = fam(c.familyId).collection('devices').doc(deviceId);
+    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Không tìm thấy máy này.');
+    const patch: Record<string, unknown> = {};
+    if (req.data?.profile !== undefined) patch.profile = viewerOf(req.data.profile);
+    if (req.data?.name !== undefined) patch.name = str(req.data.name, 40);
+    if (!Object.keys(patch).length) return { ok: true };
+    await ref.update(patch);
+    if ((patch.profile as ViewerProfile | undefined)?.mode === 'kid') await ensureKidsCategory(c.familyId);
+    return { ok: true };
   },
 
   async unlinkDevice(req) {
@@ -240,13 +272,14 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async homeFeed(req) {
     const c = await caller(req);
     if (c.role === 'mom') fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now() }, { merge: true }).catch(() => {});
-    // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính
-    return singleFlight(`feed:${c.familyId}`, async () => {
+    const viewer = await viewerProfile(c);
+    // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính, rồi lọc theo người xem
+    const feed = await singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
       const ctx = await familyCtx(c.familyId);
       const items = await trustedVideos(src, ctx);
       return {
-        videos: items.slice(0, 80),
+        videos: items,
         categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
         childName: ctx.family.childName,
         trustedOnly: ctx.family.settings?.trustedOnly === true,
@@ -254,13 +287,15 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
         demo: src.demo,
       };
     });
+    // Lọc theo người xem trước rồi mới cắt 80 video, để kênh của bé không bị video của người lớn đẩy mất
+    return { ...feed, videos: feed.videos.filter((v) => channelFitsViewer(v.categories, viewer)).slice(0, 80), viewer };
   },
 
   async search(req) {
     const c = await caller(req);
     const q = str(req.data?.q, 100).replace(/\s+/g, ' ');
     // Bấm "Tìm" nhiều lần cùng một từ: chỉ chạy và chỉ tính một lượt
-    return singleFlight(`search:${c.familyId}:${q.toLowerCase()}`, () => runSearch(c, q));
+    return singleFlight(`search:${c.familyId}:${c.uid}:${q.toLowerCase()}`, () => runSearch(c, q));
   },
 
   /** Mẹ mở một video: trả về mức rủi ro, ghi lịch sử, báo con nếu bị cảnh báo */
@@ -275,6 +310,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async ask(req) {
     const c = await caller(req);
     const id = videoIdOf(req.data?.videoId);
+    if ((await viewerProfile(c)).mode === 'kid') throw new HttpsError('permission-denied', 'Máy của bé chưa hỏi được.');
     // Bấm "Hỏi con" nhiều lần cùng lúc: chỉ tạo một câu hỏi
     return singleFlight(`ask:${c.familyId}:${id}`, () => runAsk(c, id));
   },
@@ -315,6 +351,11 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh này.');
     const trusted = ctx.trusted.has(id) && !ctx.blocked.has(id);
     if (ctx.blocked.has(id)) return { channel: ch, trusted: false, blocked: true, videos: [], hiddenCount: 0 };
+    const viewer = await viewerProfile(c);
+    // Trẻ em: chỉ mở được kênh bố mẹ đã chọn cho bé
+    if (viewer.mode === 'kid' && !(trusted && channelFitsViewer(ctx.trusted.get(id)?.categories, viewer))) {
+      return { channel: ch, trusted, blocked: false, locked: true, videos: [], hiddenCount: 0 };
+    }
     if (!trusted && ctx.family.settings?.trustedOnly === true) return { channel: ch, trusted, blocked: false, locked: true, videos: [], hiddenCount: 0 };
     const ids = await src.uploads(ch, 30);
     const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false && !isShort(v));
@@ -369,11 +410,11 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 async function runSearch(c: Caller, q: string) {
   await limit(`search:uid:${c.uid}`, 10, MINUTE, 'Mẹ tìm nhanh quá, đợi một chút rồi tìm tiếp nhé.');
   const src = getSource();
-  const ctx = await familyCtx(c.familyId);
-  // Mẹ chỉ xem kênh con đã duyệt: chỉ tìm trong video mới của các kênh đó, không hỏi YouTube
-  if (ctx.family.settings?.trustedOnly === true) {
+  const [ctx, viewer] = await Promise.all([familyCtx(c.familyId), viewerProfile(c)]);
+  // Mẹ chỉ xem kênh con đã duyệt, hoặc máy của bé: chỉ tìm trong video mới của các kênh đã duyệt, không hỏi YouTube
+  if (ctx.family.settings?.trustedOnly === true || viewer.mode === 'kid') {
     const list = await trustedVideos(src, ctx);
-    return { videos: list.filter((v) => matchesQuery(q, v)), hiddenCount: 0, demo: src.demo };
+    return { videos: list.filter((v) => channelFitsViewer(v.categories, viewer) && matchesQuery(q, v)), hiddenCount: 0, demo: src.demo };
   }
   if (!src.demo) {
     const day = new Date().toISOString().slice(0, 10);
@@ -398,7 +439,8 @@ async function runSearch(c: Caller, q: string) {
   const seen = new Set(visible.map((v) => v.id));
   // Kênh chưa duyệt ở chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): gắn dấu cảnh báo và xếp xuống dưới
   const marked = markUnapproved(visible, q, enabledStrictTopics(ctx.family.settings));
-  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked]).slice(0, 40);
+  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked])
+    .filter((v) => channelFitsViewer(v.categories, viewer)).slice(0, 40);
   return { videos: merged, hiddenCount: items.length - visible.length, demo: src.demo };
 }
 
@@ -419,12 +461,14 @@ async function runWatch(c: Caller, id: string) {
   if (!v || v.embeddable === false) return { video: null };
   const [scored] = await assess(src, [v], ctx, true);
   const [marked] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
-  const item = ctx.family.settings?.trustedOnly === true ? notApproved(marked) : marked;
+  const viewer = await viewerProfile(c);
+  const item = viewer.mode === 'kid' ? kidLocked(marked)
+    : ctx.family.settings?.trustedOnly === true ? notApproved(marked) : marked;
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
     const hist = fam(c.familyId).collection('history');
-    const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();
-    if (recent.empty) {
-      await hist.add({ videoId: id, video: slim(item), watchedAt: Date.now() });
+    const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(5).get();
+    if (!recent.docs.some((d) => (d.get('deviceId') ?? c.uid) === c.uid)) {
+      await hist.add({ videoId: id, video: slim(item), watchedAt: Date.now(), deviceId: c.uid });
       if (item.risk.level === 'WARN' && ctx.family.settings?.notifyOnWarn !== false) {
         await notifyChild(c.familyId, { title: '⚠ Mẹ đang xem video bị cảnh báo', body: item.title, link: '/#/con/lich-su' });
       }
