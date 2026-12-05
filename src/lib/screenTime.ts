@@ -3,7 +3,7 @@
 import { signal } from './signal.ts';
 
 const KEY = 'ytm-kid-watch';
-const TICK_MS = 15_000;
+const TICK_MS = 5_000;
 
 const today = () => {
   const d = new Date();
@@ -20,17 +20,31 @@ function read(): number {
 /** Số giây bé đã xem hôm nay */
 export const watchedToday = signal<number>(read());
 
+/** Đọc lại giờ đã xem (qua ngày mới thì về 0) */
+export const refreshToday = () => { const n = read(); if (n !== watchedToday.get()) watchedToday.set(n); };
+
 function add(sec: number) {
+  if (sec <= 0) return;
   const n = read() + sec;
   try { localStorage.setItem(KEY, JSON.stringify({ day: today(), sec: n })); } catch { /* bộ nhớ bị chặn */ }
   watchedToday.set(n);
 }
 
-/** Đếm giờ khi bé đang ở màn xem video và app đang mở trên màn hình. Trả về hàm dừng đếm. */
+/**
+ * Đếm giờ khi bé ở màn xem video và app đang hiện trên màn hình. Cộng đúng thời gian thật (kể cả lần xem ngắn),
+ * ghi lại mỗi 5 giây, khi app bị ẩn và khi rời màn xem. Trả về hàm dừng đếm.
+ */
 export function startCounting(): () => void {
-  watchedToday.set(read()); // qua ngày mới thì về 0
-  const t = setInterval(() => { if (document.visibilityState === 'visible') add(TICK_MS / 1000); }, TICK_MS);
-  return () => clearInterval(t);
+  refreshToday();
+  let since = document.visibilityState === 'visible' ? Date.now() : 0;
+  const flush = () => { if (since) { const now = Date.now(); add((now - since) / 1000); since = now; } };
+  const onVis = () => {
+    if (document.visibilityState === 'visible') { refreshToday(); since = Date.now(); }
+    else { flush(); since = 0; }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  const t = setInterval(flush, TICK_MS);
+  return () => { flush(); since = 0; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
 }
 
 /** Hết giờ chưa (0 phút = không giới hạn) */
@@ -41,4 +55,4 @@ export const minutesLeft = (minutesPerDay: number, sec = watchedToday.get()) =>
   Math.max(0, Math.ceil(minutesPerDay - sec / 60));
 
 // Mở lại app (hoặc sang ngày mới): đọc lại giờ đã xem
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') watchedToday.set(read()); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshToday(); });

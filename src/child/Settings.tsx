@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   DEFAULT_KID_MINUTES, KID_MINUTE_CHOICES, KIDS_CATEGORY, TEXT_SIZES, textSizeOf, viewerOf,
   type Family, type LinkedDevice, type TrustedChannel, type ViewerMode, type ViewerProfile,
@@ -38,6 +38,8 @@ function LinkDevice() {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<ViewerMode>('senior');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   useEffect(() => {
     if (!code) return;
@@ -49,6 +51,7 @@ function LinkDevice() {
     setBusy(true);
     try {
       const c = await api.createLinkCode(mode === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' });
+      if (modeRef.current !== mode) return; // con đã đổi lựa chọn trong lúc chờ: bỏ mã cũ
       setCode(c);
       const url = `${location.origin}${import.meta.env.BASE_URL}#/lien-ket?code=${c.code}`;
       const qrcode = (await import('qrcode-generator')).default;
@@ -64,7 +67,7 @@ function LinkDevice() {
     <section class="asec">
       <h2>Nối máy người xem</h2>
       <label class="lbl">Máy sắp nối dành cho</label>
-      <ModePicker value={mode} onChange={(m) => { setMode(m); setCode(null); }} />
+      <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
       {mode === 'kid' && (
         <p class="muted">Máy của bé chỉ hiện kênh có chủ đề “{KIDS_CATEGORY}”, không có ô tìm kiếm, mặc định xem {DEFAULT_KID_MINUTES} phút mỗi ngày. Con nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
       )}
@@ -97,11 +100,11 @@ const MODES: { key: ViewerMode; label: string; icon: string }[] = [
   { key: 'kid', label: 'Trẻ em', icon: '🧒' },
 ];
 
-function ModePicker({ value, onChange }: { value: ViewerMode; onChange: (m: ViewerMode) => void }) {
+function ModePicker({ value, onChange, disabled = false }: { value: ViewerMode; onChange: (m: ViewerMode) => void; disabled?: boolean }) {
   return (
     <div class="seg" role="radiogroup" aria-label="Chế độ người xem">
       {MODES.map((m) => (
-        <button key={m.key} role="radio" aria-checked={value === m.key} onClick={() => value !== m.key && onChange(m.key)}>{m.icon} {m.label}</button>
+        <button key={m.key} role="radio" aria-checked={value === m.key} disabled={disabled} onClick={() => value !== m.key && onChange(m.key)}>{m.icon} {m.label}</button>
       ))}
     </div>
   );

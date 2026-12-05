@@ -29,13 +29,15 @@ export function MomWatch({ id }: { id: string }) {
         if (!alive) return;
         const cached = videoCache.get(id);
         // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
-        if (!cached || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        // Máy của bé: không hỏi được máy chủ thì không mở
+        if (!cached || kid || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
         else setFresh(true); // mất mạng, chế độ thường: vẫn xem như trước
       });
     return () => { alive = false; };
-  }, [id, trustedOnly]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
+  }, [id, trustedOnly, kid]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
-  const canPlay = !!v && (fresh || v.risk.level === 'TRUSTED');
+  // Máy của bé: "đã duyệt" là cho cả nhà, chưa chắc cho bé, nên luôn chờ máy chủ xác nhận
+  const canPlay = !!v && (fresh || (!kid && v.risk.level === 'TRUSTED'));
   const playing = kid && canPlay && v!.risk.level !== 'HIDE';
   // Bé đang xem: đếm giờ xem hôm nay
   useEffect(() => (playing ? startCounting() : undefined), [playing]);

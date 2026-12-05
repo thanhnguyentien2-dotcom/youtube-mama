@@ -14,15 +14,16 @@ export function MomChannel({ id }: { id: string }) {
   const { api, session } = useApp();
   const prefs = momPrefs.use();
   const kid = session.role === 'mom' && isKid(prefs);
-  const [page, setPage] = useState<ChannelPage | null>(cache.get(id) ?? null);
+  const [page, setPage] = useState<ChannelPage | null>(kid ? null : cache.get(id) ?? null);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     setErr('');
-    if (cache.has(id)) { setPage(cache.get(id)!); return; }
+    // Máy của bé: luôn hỏi máy chủ (quyền xem phụ thuộc chế độ, không dùng trang đã nhớ)
+    if (!kid && cache.has(id)) { setPage(cache.get(id)!); return; }
     setPage(null);
-    api.channelPage(id).then((p) => { if (p.trusted) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
-  }, [id]);
+    api.channelPage(id).then((p) => { if (p.trusted && !p.locked && !kid) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
+  }, [id, kid]);
 
   const ch = page?.channel;
   return (

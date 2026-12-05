@@ -43,7 +43,10 @@ export function App() {
   useEffect(() => {
     if (!api || session?.role !== 'mom') return;
     const sync = () => {
-      if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === '' || Date.now() - feedCache.at < 60_000) return;
+      // Trang chủ tự tải; riêng màn "Hết giờ" thì không, nên vẫn hỏi máy chủ (bố mẹ có thể đã tăng giờ hoặc đổi chế độ)
+      const atHome = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === '';
+      const showingTimeUp = isKid() && timeUp(momPrefs.get().viewer.minutesPerDay);
+      if ((atHome && !showingTimeUp) || Date.now() - feedCache.at < 60_000) return;
       api.homeFeed().then((f) => {
         setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
         feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos);

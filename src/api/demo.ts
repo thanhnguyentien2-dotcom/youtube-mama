@@ -127,7 +127,7 @@ export function demoApi(): Api {
       const fromTrusted = videos.filter((v) => trustedIds.has(v.channelId) && !ids.has(v.id)).map((v) => assess(v))
         .filter((v) => v.risk.level !== 'HIDE' && matchesQuery(q, v));
       const marked = markUnapproved(visible, q, enabledStrictTopics(s.family.settings));
-      return { videos: rankForMom([...fromTrusted, ...marked]), hiddenCount: all.length - visible.length };
+      return { videos: rankForMom([...fromTrusted, ...marked]).filter((v) => channelFitsViewer(v.categories, me)), hiddenCount: all.length - visible.length };
     },
     async watch(id) {
       await wait(150);

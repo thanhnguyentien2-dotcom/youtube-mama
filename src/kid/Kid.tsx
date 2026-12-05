@@ -4,7 +4,7 @@ import { feedCache, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { Loading, VideoList } from '../components.tsx';
 import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
-import { minutesLeft, watchedToday } from '../lib/screenTime.ts';
+import { minutesLeft, refreshToday, watchedToday } from '../lib/screenTime.ts';
 
 /** Trang chủ của bé: chỉ video từ kênh bố mẹ chọn cho bé. Không có ô tìm kiếm, không có nút hỏi. */
 export function KidHome() {
@@ -17,7 +17,13 @@ export function KidHome() {
       .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
       .catch((e) => setErr(e.message));
   };
-  useEffect(() => { if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load(); }, []);
+  useEffect(() => {
+    if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load();
+    // Mở lại app đang để ở trang chủ: tải video mới
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > 60_000) load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
 
   return (
     <div class="mom kid">
@@ -48,6 +54,8 @@ export function TimeLeft() {
 
 /** Hết giờ xem hôm nay */
 export function TimeUp() {
+  // Để màn này qua đêm: sang ngày mới thì mở lại
+  useEffect(() => { const t = setInterval(refreshToday, 60_000); return () => clearInterval(t); }, []);
   return (
     <div class="mom kid timeup">
       <main class="wrap">

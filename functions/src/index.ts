@@ -279,7 +279,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       const ctx = await familyCtx(c.familyId);
       const items = await trustedVideos(src, ctx);
       return {
-        videos: items.slice(0, 80),
+        videos: items,
         categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
         childName: ctx.family.childName,
         trustedOnly: ctx.family.settings?.trustedOnly === true,
@@ -287,14 +287,15 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
         demo: src.demo,
       };
     });
-    return { ...feed, videos: feed.videos.filter((v) => channelFitsViewer(v.categories, viewer)), viewer };
+    // Lọc theo người xem trước rồi mới cắt 80 video, để kênh của bé không bị video của người lớn đẩy mất
+    return { ...feed, videos: feed.videos.filter((v) => channelFitsViewer(v.categories, viewer)).slice(0, 80), viewer };
   },
 
   async search(req) {
     const c = await caller(req);
     const q = str(req.data?.q, 100).replace(/\s+/g, ' ');
     // Bấm "Tìm" nhiều lần cùng một từ: chỉ chạy và chỉ tính một lượt
-    return singleFlight(`search:${c.familyId}:${q.toLowerCase()}`, () => runSearch(c, q));
+    return singleFlight(`search:${c.familyId}:${c.uid}:${q.toLowerCase()}`, () => runSearch(c, q));
   },
 
   /** Mẹ mở một video: trả về mức rủi ro, ghi lịch sử, báo con nếu bị cảnh báo */
@@ -438,7 +439,8 @@ async function runSearch(c: Caller, q: string) {
   const seen = new Set(visible.map((v) => v.id));
   // Kênh chưa duyệt ở chủ đề nhạy cảm (đức tin, sức khỏe, thời sự): gắn dấu cảnh báo và xếp xuống dưới
   const marked = markUnapproved(visible, q, enabledStrictTopics(ctx.family.settings));
-  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked]).slice(0, 40);
+  const merged = rankForMom([...fromTrusted.filter((v) => !seen.has(v.id)), ...marked])
+    .filter((v) => channelFitsViewer(v.categories, viewer)).slice(0, 40);
   return { videos: merged, hiddenCount: items.length - visible.length, demo: src.demo };
 }
 
