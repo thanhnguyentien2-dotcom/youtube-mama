@@ -14,14 +14,14 @@ export function Welcome() {
   return (
     <div class="mom">
       <header class="top">
-        <h1>YouTube của Mẹ</h1>
-        <p>Chỉ có kênh con đã chọn. Video đáng ngờ sẽ được ẩn hoặc cảnh báo.</p>
+        <h1>YouTube Mama</h1>
+        <p>YouTube an toàn cho ông bà và trẻ nhỏ. Chỉ có kênh người thân đã chọn, video đáng ngờ được ẩn hoặc cảnh báo.</p>
       </header>
       <main class="wrap">
         <h2 class="center">Ai đang dùng máy này?</h2>
         <div class="stack">
-          <button class="big pri" onClick={() => navigate('/lien-ket')}>Mẹ: nhập mã của con</button>
-          <button class="big sec" disabled={busy} onClick={child}>{busy ? 'Đang đăng nhập…' : 'Con: đăng nhập Google'}</button>
+          <button class="big pri" onClick={() => navigate('/lien-ket')}>Ông bà, bé: nhập mã nối máy</button>
+          <button class="big sec" disabled={busy} onClick={child}>{busy ? 'Đang đăng nhập…' : 'Quản lý: đăng nhập Google'}</button>
         </div>
         {err && <p class="note">{err}</p>}
         <InstallHint />

@@ -70,7 +70,7 @@ function LinkDevice() {
       )}
       <ol class="steps">
         <li>Trên máy {mode === 'kid' ? 'của bé' : 'của mẹ'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
-        <li>Mở app từ màn hình chính, chọn <b>Mẹ: nhập mã của con</b>.</li>
+        <li>Mở app từ màn hình chính, chọn <b>Ông bà, bé: nhập mã nối máy</b>.</li>
         <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
         {mode === 'kid' && <li>Để bé không thoát ra ngoài: trên iPhone/iPad bật <b>Truy cập được hướng dẫn</b> (Cài đặt › Trợ năng), trên Android dùng <b>Ghim ứng dụng</b>.</li>}
       </ol>

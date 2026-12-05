@@ -44,7 +44,7 @@ export function MomHome() {
   return (
     <div class="mom">
       <header class="top">
-        <h1>YouTube của Mẹ</h1>
+        <h1>YouTube Mama</h1>
         {trustedOnly ? <p class="sub">Video từ các kênh {childOf(feed?.childName)} đã chọn cho mẹ</p> : <SearchBox />}
         {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý của con</button>}
       </header>

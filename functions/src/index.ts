@@ -1,4 +1,4 @@
-// Cloud Functions cho "YouTube của Mẹ".
+// Cloud Functions cho "YouTube Mama".
 // Một hàm callable duy nhất `api` nhận { action, ...dữ liệu } để giảm số lần khởi động lạnh.
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';

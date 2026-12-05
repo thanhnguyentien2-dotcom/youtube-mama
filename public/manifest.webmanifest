@@ -1,7 +1,7 @@
 {
-  "name": "YouTube của Mẹ",
-  "short_name": "YouTube Mẹ",
-  "description": "Xem YouTube an toàn: chỉ kênh con đã chọn, cảnh báo video đáng ngờ.",
+  "name": "YouTube Mama",
+  "short_name": "YouTube Mama",
+  "description": "YouTube an toàn cho ông bà và trẻ nhỏ: chỉ kênh người thân đã chọn, cảnh báo video đáng ngờ.",
   "lang": "vi",
   "id": "./",
   "start_url": "./",

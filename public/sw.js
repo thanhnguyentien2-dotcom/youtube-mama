@@ -47,7 +47,7 @@ self.addEventListener('push', (e) => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch { p = { data: { body: e.data && e.data.text() } }; }
   const d = p.data || p.notification || {};
-  const title = d.title || 'YouTube của Mẹ';
+  const title = d.title || 'YouTube Mama';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '',
     icon: BASE + 'icons/icon-192.png',

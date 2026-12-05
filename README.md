@@ -1,6 +1,6 @@
-# YouTube của Mẹ
+# YouTube Mama
 
-Ứng dụng web cài được lên màn hình chính iPhone (PWA) để mẹ xem YouTube an toàn hơn:
+Ứng dụng web cài được lên màn hình chính (PWA) để ông bà và trẻ nhỏ xem YouTube an toàn hơn. Nhiều gia đình dùng chung, mỗi gia đình có người quản lý riêng:
 
 - Trang chủ chỉ có video mới từ những kênh **con đã duyệt**.
 - Khi tìm kiếm, mỗi video được chấm điểm rủi ro: kênh con đã duyệt có **dấu tích xanh** cạnh tên kênh, video đáng ngờ có nhãn **⚠ Cẩn thận**, hoặc bị **ẩn hẳn** nếu có nhiều dấu hiệu lừa đảo hay làm bằng AI.

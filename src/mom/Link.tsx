@@ -14,7 +14,7 @@ export function LinkScreen({ initialCode = '' }: { initialCode?: string }) {
   const safariOnly = isIOS() && !isStandalone();
 
   const submit = async (c = code) => {
-    if (c.length !== 6) { setErr('Mã có 6 chữ số. Mẹ xem lại giúp con nhé.'); return; }
+    if (c.length !== 6) { setErr('Mã có 6 chữ số. Xem lại giúp nhé.'); return; }
     setBusy(true); setErr('');
     try {
       const s = await api.linkMom(c);
@@ -30,8 +30,8 @@ export function LinkScreen({ initialCode = '' }: { initialCode?: string }) {
     <div class="mom">
       <header class="top">
         <button class="back-top" onClick={() => navigate('/')}>← Quay lại</button>
-        <h1>Nối với máy của con</h1>
-        <p>Con mở app trên máy của con, vào <b>Cài đặt → Nối máy người xem</b> để lấy mã.</p>
+        <h1>Nối máy với người quản lý</h1>
+        <p>Người quản lý (con cháu, bố mẹ) mở app, vào <b>Cài đặt → Nối máy người xem</b> để lấy mã.</p>
       </header>
       <main class="wrap">
         {safariOnly && <InstallHint />}
@@ -39,7 +39,7 @@ export function LinkScreen({ initialCode = '' }: { initialCode?: string }) {
           <QrScanner onCode={(c) => { setScan(false); setCode(c); submit(c); }} onClose={() => setScan(false)} />
         ) : (
           <>
-            <label class="codelabel" for="code">Mẹ nhập 6 số con gửi:</label>
+            <label class="codelabel" for="code">Nhập 6 số người quản lý gửi:</label>
             <input id="code" class="codeinput" inputMode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxLength={6}
               value={code} placeholder="••••••"
               onInput={(e) => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) submit(v); }} />
@@ -86,14 +86,14 @@ function QrScanner({ onCode, onClose }: { onCode: (c: string) => void; onClose: 
         };
         tick();
       } catch {
-        setErr('Không mở được camera. Mẹ cho phép dùng camera, hoặc nhập 6 số thay vì quét nhé.');
+        setErr('Không mở được camera. Hãy cho phép dùng camera, hoặc nhập 6 số thay vì quét nhé.');
       }
     })();
     return () => { stopped = true; cancelAnimationFrame(raf); stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
   return (
     <div>
-      <p class="codelabel">Mẹ đưa camera vào mã QR trên máy của con.</p>
+      <p class="codelabel">Đưa camera vào mã QR trên máy người quản lý.</p>
       <div class="scanner"><video ref={video} muted playsInline /></div>
       {err && <p class="note" role="alert">{err}</p>}
       <div class="stack"><button class="big sec" onClick={onClose}>Nhập 6 số thay vì quét</button></div>
