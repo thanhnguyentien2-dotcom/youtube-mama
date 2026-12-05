@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Family, LinkedDevice, TrustedChannel } from '../../shared/types.ts';
+import { TEXT_SIZES, textSizeOf, type Family, type LinkedDevice, type TrustedChannel } from '../../shared/types.ts';
 import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
@@ -14,7 +14,8 @@ export function Settings() {
   return (
     <>
       <LinkDevice />
-      <StrictTopics fam={fam} />
+      <MomScreen fam={fam} />
+      {!fam.settings?.trustedOnly && <StrictTopics fam={fam} />}
       <Notifications fam={fam} />
       <General fam={fam} />
       <section class="asec">
@@ -155,7 +156,7 @@ function General({ fam }: { fam: Family }) {
       <ul class="catlist">
         {cats.map((c, i) => (
           <li key={c}>
-            <span class="cname">{c}<span class="muted"> · {used(c)} kênh</span></span>
+            <span class="cname">{c} <span class="muted nowrap">· {used(c)} kênh</span></span>
             <button class="ibtn" disabled={i === 0} aria-label={`Đưa ${c} lên trước`} onClick={() => move(i)}>↑</button>
             <button class="ibtn" aria-label={`Đổi tên ${c}`} onClick={() => rename(c)}>✎</button>
             <button class="ibtn" aria-label={`Xoá ${c}`} onClick={() => remove(c)}>×</button>
@@ -163,7 +164,7 @@ function General({ fam }: { fam: Family }) {
         ))}
       </ul>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (cat.trim()) { saveCats([...cats, cat]); setCat(''); } }}>
-        <input placeholder="Thêm chủ đề, ví dụ: Phật pháp" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
+        <input placeholder="Chủ đề mới, ví dụ: Thể dục" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
         <button class="btn">Thêm</button>
       </form>
     </section>
@@ -187,6 +188,30 @@ function StrictTopics({ fam }: { fam: Family }) {
           <span><b>{t.label}</b> <span class="muted">· {t.hint}</span></span>
         </label>
       ))}
+    </section>
+  );
+}
+
+/** Màn hình của mẹ: chỉ xem kênh đã duyệt, cỡ chữ. Áp dụng khi máy mẹ tải lại trang chủ. */
+function MomScreen({ fam }: { fam: Family }) {
+  const { api } = useApp();
+  const set = (patch: Partial<Family['settings']>) =>
+    api.updateFamily({ settings: { ...fam.settings, ...patch } }).then(() => toast('Đã lưu. Máy của mẹ sẽ đổi lần tới mẹ mở app.')).catch((e) => toast(e.message));
+  const size = textSizeOf(fam.settings?.textSize);
+  return (
+    <section class="asec">
+      <h2>Màn hình của mẹ</h2>
+      <label class="check">
+        <input type="checkbox" checked={fam.settings?.trustedOnly === true} onChange={(e) => set({ trustedOnly: (e.target as HTMLInputElement).checked })} />
+        <span><b>Mẹ chỉ xem kênh con đã duyệt</b> <span class="muted">· ẩn ô tìm kiếm; mẹ muốn xem kênh khác thì bấm “Hỏi con”, con bấm “An toàn + duyệt kênh”</span></span>
+      </label>
+      <label class="lbl">Cỡ chữ trên máy của mẹ</label>
+      <div class="seg" role="radiogroup" aria-label="Cỡ chữ trên máy của mẹ">
+        {TEXT_SIZES.map((t) => (
+          <button key={t.key} role="radio" aria-checked={size === t.key} style={{ fontSize: `${Math.round(15 * t.zoom)}px` }}
+            onClick={() => size !== t.key && set({ textSize: t.key })}>{t.label}</button>
+        ))}
+      </div>
     </section>
   );
 }

@@ -5,20 +5,32 @@ import { goBack, navigate } from '../lib/router.ts';
 import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { toast } from '../lib/toast.ts';
 import { Player } from './Player.tsx';
+import { momPrefs } from '../lib/momPrefs.ts';
 
 export function MomWatch({ id }: { id: string }) {
   const { api } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
   const [asking, setAsking] = useState(false);
+  /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
+  const [fresh, setFresh] = useState(false);
+  const { trustedOnly } = momPrefs.use();
 
   useEffect(() => {
     let alive = true;
-    setV(videoCache.get(id));
+    setV(videoCache.get(id)); setFresh(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
-    api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); } })
-      .catch(() => { if (alive && !videoCache.has(id)) setV(null); });
+    api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
+      .catch(() => {
+        if (!alive) return;
+        const cached = videoCache.get(id);
+        // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
+        if (!cached || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        else setFresh(true); // mất mạng, chế độ thường: vẫn xem như trước
+      });
     return () => { alive = false; };
-  }, [id]);
+  }, [id, trustedOnly]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
+  // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
+  const canPlay = !!v && (fresh || v.risk.level === 'TRUSTED');
 
   const ask = async () => {
     setAsking(true);
@@ -35,20 +47,34 @@ export function MomWatch({ id }: { id: string }) {
       </header>
       <main class="wrap wt">
         {v === undefined ? <Loading /> : v === null ? (
-          <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+          <>
+            <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+            <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
+          </>
+        ) : v.risk.notApproved ? (
+          <>
+            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ muốn xem thì bấm “Hỏi con”.</div>
+            <div class="actbar">
+              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
+              <button class="big sec" onClick={() => navigate('/')}>Trang chủ</button>
+            </div>
+          </>
         ) : v.risk.level === 'HIDE' ? (
           <>
             <div class="alert"><strong>⚠ Video này đã bị ẩn để mẹ không phải xem</strong>
               <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
-            <div class="actbar"><SpeakButton text={riskSpeech(v)} /></div>
+            <div class="actbar">
+              <button class="big pri" onClick={() => navigate('/')}>Trang chủ</button>
+              <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />
+            </div>
           </>
         ) : (
           <>
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : <Player id={v.id} title={v.title} />}
+            ) : canPlay ? <Player id={v.id} title={v.title} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
             {v.risk.level === 'WARN' && (

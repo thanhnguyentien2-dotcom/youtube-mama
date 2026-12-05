@@ -7,7 +7,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { randomInt } from 'node:crypto';
 import {
   channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
-  type ChannelInfo, type Family, type VideoInfo, type VideoItem,
+  textSizeOf, notApproved, type ChannelInfo, type Family, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
@@ -249,6 +249,8 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
         videos: items.slice(0, 80),
         categories: ctx.family.categories ?? DEFAULT_CATEGORIES,
         childName: ctx.family.childName,
+        trustedOnly: ctx.family.settings?.trustedOnly === true,
+        textSize: textSizeOf(ctx.family.settings?.textSize),
         demo: src.demo,
       };
     });
@@ -290,14 +292,15 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const qid = idOf(req.data?.questionId, 64);
     const verdict = req.data?.verdict === 'safe' ? 'safe' : 'unsafe';
     const block = verdict === 'unsafe' && req.data?.block === true;
+    const trust = verdict === 'safe' && req.data?.trust === true;
     const ref = fam(c.familyId).collection('questions').doc(qid);
     const q = await ref.get();
     if (!q.exists) throw new HttpsError('not-found', 'Không tìm thấy câu hỏi.');
-    await ref.update({ status: verdict, momUnseen: true, answeredAt: Date.now(), blockedChannel: block });
-    if (block) {
-      const v = q.get('video') as VideoItem;
-      await blockChannel(c.familyId, { id: v.channelId, title: v.channelTitle });
-    }
+    const v = q.get('video') as VideoItem;
+    // Duyệt kênh trước, để lỡ quá số kênh tối đa thì câu hỏi vẫn chờ con trả lời
+    if (trust) await trustChannel(c.familyId, v.channelId, []);
+    await ref.update({ status: verdict, momUnseen: true, answeredAt: Date.now(), blockedChannel: block, trustedChannel: trust });
+    if (block) await blockChannel(c.familyId, { id: v.channelId, title: v.channelTitle });
     return { ok: true };
   },
 
@@ -312,6 +315,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh này.');
     const trusted = ctx.trusted.has(id) && !ctx.blocked.has(id);
     if (ctx.blocked.has(id)) return { channel: ch, trusted: false, blocked: true, videos: [], hiddenCount: 0 };
+    if (!trusted && ctx.family.settings?.trustedOnly === true) return { channel: ch, trusted, blocked: false, locked: true, videos: [], hiddenCount: 0 };
     const ids = await src.uploads(ch, 30);
     const videos = [...(await src.videos(ids)).values()].filter((v) => v.embeddable !== false && !isShort(v));
     const items = await assess(src, videos, ctx, !trusted);
@@ -341,17 +345,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async addTrusted(req) {
     const c = await caller(req, 'child');
     const id = idOf(req.data?.channelId, 64);
-    const categories = categoriesOf(req.data?.categories ?? req.data?.category);
-    const count = await fam(c.familyId).collection('trusted').count().get();
-    if (count.data().count >= MAX_TRUSTED_CHANNELS) {
-      throw new HttpsError('resource-exhausted', `Chỉ thêm được tối đa ${MAX_TRUSTED_CHANNELS} kênh tin cậy.`);
-    }
-    const ch = (await getSource().channels([id])).get(id);
-    if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh.');
-    const batch = db.batch();
-    batch.set(fam(c.familyId).collection('trusted').doc(id), { title: ch.title, handle: ch.handle, thumb: ch.thumb, categories, addedAt: Date.now() });
-    batch.delete(fam(c.familyId).collection('blocked').doc(id));
-    await batch.commit();
+    await trustChannel(c.familyId, id, categoriesOf(req.data?.categories ?? req.data?.category));
     return { ok: true };
   },
 
@@ -375,6 +369,12 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 async function runSearch(c: Caller, q: string) {
   await limit(`search:uid:${c.uid}`, 10, MINUTE, 'Mẹ tìm nhanh quá, đợi một chút rồi tìm tiếp nhé.');
   const src = getSource();
+  const ctx = await familyCtx(c.familyId);
+  // Mẹ chỉ xem kênh con đã duyệt: chỉ tìm trong video mới của các kênh đó, không hỏi YouTube
+  if (ctx.family.settings?.trustedOnly === true) {
+    const list = await trustedVideos(src, ctx);
+    return { videos: list.filter((v) => matchesQuery(q, v)), hiddenCount: 0, demo: src.demo };
+  }
   if (!src.demo) {
     const day = new Date().toISOString().slice(0, 10);
     const usage = fam(c.familyId).collection('usage').doc(day);
@@ -386,7 +386,7 @@ async function runSearch(c: Caller, q: string) {
     });
     if (n >= MAX_SEARCHES_PER_DAY) throw new HttpsError('resource-exhausted', 'Hôm nay mẹ tìm nhiều quá rồi. Mẹ xem video ở trang chủ nhé, mai tìm tiếp.');
   }
-  const [ctx, ids] = await Promise.all([familyCtx(c.familyId), src.search(q)]);
+  const ids = await src.search(q);
   const vmap = await src.videos(ids);
   const videos = ids.map((id) => vmap.get(id)).filter((v): v is VideoInfo => !!v && v.embeddable !== false && !isShort(v));
   const [items, fromTrusted] = await Promise.all([
@@ -418,7 +418,8 @@ async function runWatch(c: Caller, id: string) {
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
   const [scored] = await assess(src, [v], ctx, true);
-  const [item] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
+  const [marked] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
+  const item = ctx.family.settings?.trustedOnly === true ? notApproved(marked) : marked;
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
     const hist = fam(c.familyId).collection('history');
     const recent = await hist.where('videoId', '==', id).where('watchedAt', '>', Date.now() - 6 * 3_600_000).limit(1).get();
@@ -451,6 +452,24 @@ async function runAsk(c: Caller, id: string) {
     await notifyChild(c.familyId, { title: '🙋 Mẹ hỏi về một video', body: item.title, link: '/#/con' });
   }
   return { questionId: ref.id };
+}
+
+/** Thêm kênh vào danh sách tin cậy (bỏ chặn nếu đang chặn). Kênh đã có thì giữ nguyên chủ đề con đã chọn. */
+async function trustChannel(fid: string, id: string, categories: string[]) {
+  const ref = fam(fid).collection('trusted').doc(id);
+  const [existing, count] = await Promise.all([ref.get(), fam(fid).collection('trusted').count().get()]);
+  if (!existing.exists && count.data().count >= MAX_TRUSTED_CHANNELS) {
+    throw new HttpsError('resource-exhausted', `Chỉ thêm được tối đa ${MAX_TRUSTED_CHANNELS} kênh tin cậy.`);
+  }
+  const ch = (await getSource().channels([id])).get(id);
+  if (!ch) throw new HttpsError('not-found', 'Không tìm thấy kênh.');
+  const batch = db.batch();
+  batch.set(ref, {
+    title: ch.title, handle: ch.handle, thumb: ch.thumb, addedAt: Date.now(),
+    categories: existing.exists && !categories.length ? channelCategories(existing.data()!) : categories,
+  });
+  batch.delete(fam(fid).collection('blocked').doc(id));
+  await batch.commit();
 }
 
 /** Chặn kênh cho gia đình này và ghi vào danh sách báo xấu chung (≥3 gia đình thì ẩn với mọi nhà). */

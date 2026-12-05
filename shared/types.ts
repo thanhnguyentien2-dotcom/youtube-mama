@@ -9,6 +9,8 @@ export interface Risk {
   reasons: string[];
   /** Bị ẩn vì thuộc chủ đề nhạy cảm (đức tin / sức khỏe / thời sự) mà kênh con chưa duyệt */
   topic?: string;
+  /** Bị ẩn vì con bật "mẹ chỉ xem kênh con đã duyệt" mà kênh này chưa duyệt */
+  notApproved?: boolean;
 }
 
 export interface ChannelInfo {
@@ -71,6 +73,8 @@ export interface Question {
   /** true khi con đã trả lời mà mẹ chưa bấm "Mẹ biết rồi" */
   momUnseen: boolean;
   blockedChannel?: boolean;
+  /** Con trả lời an toàn và duyệt luôn kênh này */
+  trustedChannel?: boolean;
   createdAt: number;
   answeredAt?: number;
 }
@@ -116,7 +120,19 @@ export interface FamilySettings {
   notifyOnAsk: boolean;
   /** Chủ đề nhạy cảm chỉ xem từ kênh con đã duyệt: 'faith' | 'health' | 'news' */
   strictTopics?: string[];
+  /** Mẹ chỉ xem kênh con đã duyệt: ẩn ô tìm kiếm, không mở video / kênh khác */
+  trustedOnly?: boolean;
+  /** Cỡ chữ trên máy của mẹ */
+  textSize?: TextSize;
 }
+
+export type TextSize = 'normal' | 'large' | 'xlarge';
+export const TEXT_SIZES: { key: TextSize; label: string; zoom: number }[] = [
+  { key: 'normal', label: 'Vừa', zoom: 1 },
+  { key: 'large', label: 'To', zoom: 1.12 },
+  { key: 'xlarge', label: 'Rất to', zoom: 1.25 },
+];
+export const textSizeOf = (v: unknown): TextSize => (TEXT_SIZES.some((t) => t.key === v) ? (v as TextSize) : 'normal');
 
 export interface Family {
   id: string;
@@ -153,4 +169,10 @@ export const DEFAULT_SETTINGS: FamilySettings = { notifyOnWarn: true, notifyOnAs
 /** Video Shorts thật (YouTube xác nhận), không hiện cho mẹ. Video ngắn thường (bài hát thiếu nhi 2 phút...) vẫn hiện. */
 export function isShort(v: { short?: boolean }): boolean {
   return v.short === true;
+}
+
+/** Chế độ "mẹ chỉ xem kênh con đã duyệt": video kênh chưa duyệt bị ẩn với mẹ. */
+export function notApproved<T extends { risk: Risk }>(v: T): T {
+  if (v.risk.level === 'TRUSTED' || v.risk.level === 'HIDE') return v;
+  return { ...v, risk: { level: 'HIDE', score: v.risk.score, reasons: ['Kênh này con chưa duyệt.'], notApproved: true } };
 }

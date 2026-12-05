@@ -202,9 +202,9 @@ img { display: block; }
 @media (min-width: 760px) { .abtns { display: flex; flex-wrap: wrap; } }
 
 .alist { list-style: none; padding: 0; margin: 8px 0; }
-.alist li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.alist li > div { flex: 1; }
-.alist li.flag { background: var(--warn); border-radius: 10px; border: 1px solid var(--warn-line); margin: 4px 0; padding: 10px; align-items: flex-start; }
+.alist > li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.alist > li > div { flex: 1; }
+.alist > li.flag { background: var(--warn); border-radius: 10px; border: 1px solid var(--warn-line); margin: 4px 0; padding: 10px; align-items: flex-start; }
 .alist img, .lthumb img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex: none; }
 @media (max-width: 400px) { .alist img, .lthumb img { width: 96px; } }
 .alist .t { font-weight: 600; overflow-wrap: anywhere; }
@@ -296,3 +296,50 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .plyr-box .plyr__control--overlaid { padding: 28px; }
 .plyr-box .plyr__control--overlaid svg { width: 34px; height: 34px; }
 .plyr--fullscreen-fallback { z-index: 1000; }
+
+/* Cỡ chữ con chọn cho máy của mẹ (Vừa / To / Rất to) */
+.mom { zoom: var(--mom-zoom, 1); }
+.unapproved.big-note { margin: 24px 0; padding: 18px; font-size: 21px; line-height: 1.45; }
+/* Thẻ câu hỏi của con: nút "An toàn + duyệt kênh" chiếm cả hàng */
+.abtns .btn.wide2 { grid-column: 1 / -1; }
+.btn.okl { background: var(--ok); border-color: var(--ok-line); color: var(--ok-ink); }
+.tag.warnt { background: var(--warn); color: var(--warn-ink); }
+.qbody .muted .okmark { width: 18px; height: 18px; vertical-align: -3px; }
+.qbody .muted .okmark svg { width: 13px; height: 13px; }
+.seg { display: flex; gap: 8px; margin: 6px 0 4px; }
+.seg button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-weight: 700; }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.top .sub { margin: 0; }
+
+/* ===== Sửa lỗi vặt trên điện thoại nhỏ ===== */
+.nowrap { white-space: nowrap; }
+.tag { white-space: nowrap; }
+/* Dòng tên kênh · thời gian: không để "· 3 ngày trước" rớt xuống đầu dòng; tên kênh dài thì cắt "…" */
+.meta { flex-wrap: nowrap; }
+.meta .chname { max-width: none; flex: 0 1 auto; min-width: 0; }
+.meta .okmark, .meta .when { flex: none; }
+.meta .chlink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ô tìm kiếm: nút quay lại trong suốt (không lẫn với nút Tìm), chừa chỗ cho chữ mẹ gõ */
+.sf .sf-back { background: transparent; border: 2px solid rgba(255,255,255,.6); min-width: 0; padding: 0; }
+@media (max-width: 380px) {
+  .sf { gap: 6px; }
+  .sf .sf-back { width: 52px; }
+  .sf input { padding: 0 12px; }
+  .sf button[type="submit"] { min-width: 0; padding: 0 14px; }
+}
+/* Băng rôn con trả lời: biểu tượng tròn đứng trước, không giống nút đóng */
+.answer-head { display: flex; gap: 10px; align-items: center; }
+.answer-ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; font-size: 22px; font-weight: 800; }
+.answer.safe .answer-ico { background: #1e7a3c; }
+.answer.unsafe .answer-ico { background: #b3261e; }
+@media (max-width: 400px) {
+  .answer-video { flex-direction: column; align-items: stretch; }
+  .answer-video img { width: 100%; }
+}
+/* Thẻ câu hỏi của con: nút tự xuống hàng khi màn hẹp, chữ không bị gãy */
+.abtns { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+/* Tiêu đề khu quản lý: màn hẹp chỉ hiện tên mục */
+@media (max-width: 400px) { .atop-row .brand { display: none; } }
+/* Thanh dùng thử: màn hẹp bỏ chữ để không đè nội dung */
+@media (max-width: 400px) { .demobar > span { display: none; } }
+.empty .big { width: 100%; max-width: 320px; }

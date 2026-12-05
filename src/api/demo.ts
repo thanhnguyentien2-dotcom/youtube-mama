@@ -3,7 +3,7 @@
 import { demoData, demoSearch } from '../../shared/demo.ts';
 import { scoreVideo } from '../../shared/risk.ts';
 import {
-  channelCategories, isShort, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
+  channelCategories, isShort, notApproved, textSizeOf, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
   type BlockedChannel, type ChannelInfo, type Family, type HistoryEntry, type LinkedDevice, type Question,
   type TrustedChannel, type VideoInfo, type VideoItem,
 } from '../../shared/types.ts';
@@ -98,11 +98,19 @@ export function demoApi(): Api {
       const ids = new Set(s.trusted.map((t) => t.id));
       const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE')
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      return { videos: list, categories: s.family.categories, childName: s.family.childName };
+      return {
+        videos: list, categories: s.family.categories, childName: s.family.childName,
+        trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
+      };
     },
     async search(q) {
       await wait(500);
       const trustedIds = new Set(s.trusted.map((t) => t.id));
+      if (s.family.settings?.trustedOnly) {
+        const list = videos.filter((v) => trustedIds.has(v.channelId) && !isShort(v)).map((v) => assess(v))
+          .filter((v) => v.risk.level !== 'HIDE' && matchesQuery(q, v));
+        return { videos: rankForMom(list), hiddenCount: 0 };
+      }
       const all = demoSearch(q, videos, channels).filter((v) => !isShort(v)).map((v) => assess(v));
       const visible = all.filter((v) => v.risk.level !== 'HIDE');
       const ids = new Set(visible.map((v) => v.id));
@@ -115,7 +123,8 @@ export function demoApi(): Api {
       await wait(150);
       const v = findVideo(id);
       if (!v) return null;
-      const [item] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));
+      const [marked] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));
+      const item = s.family.settings?.trustedOnly ? notApproved(marked) : marked;
       if (s.role === 'mom' && item.risk.level !== 'HIDE' && !s.history.some((h) => h.video.id === id && h.watchedAt > Date.now() - 6 * 3_600_000)) {
         s.history = [{ id: uid(), video: item, watchedAt: Date.now() }, ...s.history].slice(0, 150);
         save();
@@ -129,6 +138,7 @@ export function demoApi(): Api {
       const blocked = s.blocked.some((b) => b.id === id);
       const trusted = !blocked && s.trusted.some((t) => t.id === id);
       if (blocked) return { channel: ch, trusted, blocked, videos: [], hiddenCount: 0 };
+      if (!trusted && s.family.settings?.trustedOnly) return { channel: ch, trusted, blocked, locked: true, videos: [], hiddenCount: 0 };
       const all = videos.filter((v) => v.channelId === id && !isShort(v)).map((v) => assess(v));
       const visible = all.filter((v) => v.risk.level !== 'HIDE');
       return {
@@ -153,12 +163,18 @@ export function demoApi(): Api {
     onTrusted: (cb) => watchState(() => s.trusted, cb),
     onBlocked: (cb) => watchState(() => s.blocked, cb),
     onDevices: (cb) => watchState(() => s.devices, cb),
-    async answer(qid, verdict, block) {
+    async answer(qid, verdict, block, trust = false) {
       await wait();
       const q = s.questions.find((x) => x.id === qid);
       if (!q) return;
-      s.questions = s.questions.map((x) => (x.id === qid ? { ...x, status: verdict, momUnseen: true, answeredAt: Date.now(), blockedChannel: block } : x));
+      const trustNow = verdict === 'safe' && trust;
+      s.questions = s.questions.map((x) => (x.id === qid ? { ...x, status: verdict, momUnseen: true, answeredAt: Date.now(), blockedChannel: block, trustedChannel: trustNow } : x));
       if (block) blockLocal(q.video.channelId);
+      if (trustNow && !s.trusted.some((t) => t.id === q.video.channelId)) {
+        const ch = chMap.get(q.video.channelId);
+        s.blocked = s.blocked.filter((b) => b.id !== q.video.channelId);
+        s.trusted = [...s.trusted, { id: q.video.channelId, title: ch?.title ?? q.video.channelTitle, handle: ch?.handle, categories: [], addedAt: Date.now() }];
+      }
       save();
     },
     async previewChannel(input) {
