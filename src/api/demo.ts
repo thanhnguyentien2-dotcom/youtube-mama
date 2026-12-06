@@ -109,7 +109,7 @@ export function demoApi(): Api {
       const me = viewer();
       const watched = s.role === 'mom' ? s.history.filter((h) => (h.deviceId ?? s.deviceId) === s.deviceId).map((h) => h.video.id) : [];
       return {
-        videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed, watched, limit: 80 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
+        videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed, watched, limit: 150 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
     },

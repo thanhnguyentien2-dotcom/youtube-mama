@@ -4,7 +4,7 @@ import { canSpeak, speak, stopSpeaking } from './lib/speak.ts';
 import { relTime } from './lib/time.ts';
 import { thumbOf } from './lib/thumb.ts';
 import { navigate } from './lib/router.ts';
-import { remember } from './lib/ctx.ts';
+import { FEED_PAGE, feedCache, remember } from './lib/ctx.ts';
 import { isIOS, isStandalone } from './lib/device.ts';
 import { toast } from './lib/toast.ts';
 import { online } from './lib/net.ts';
@@ -77,6 +77,27 @@ export function VideoCard({ v }: { v: VideoItem }) {
 export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
   if (!videos.length) return <div class="empty">{empty}</div>;
   return <div class="grid">{videos.map((v) => <VideoCard key={v.id} v={v} />)}</div>;
+}
+
+/**
+ * Danh sách hiện từng phần: bấm "Xem thêm video" thì nối thêm video phía dưới, phần đã hiện giữ nguyên.
+ * Số video đang hiện được nhớ lại, nên xem xong quay về vẫn thấy đủ như lúc nãy.
+ */
+export function PagedVideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
+  const [, rerender] = useState(0);
+  const n = feedCache.shown;
+  const more = () => { feedCache.shown = n + FEED_PAGE; rerender((x) => x + 1); };
+  if (!videos.length) return <div class="empty">{empty}</div>;
+  return (
+    <>
+      <VideoList videos={videos.slice(0, n)} empty={empty} />
+      <div class="more">
+        {videos.length > n
+          ? <button class="big sec" onClick={more}>Xem thêm video ↓</button>
+          : <p class="note">Đã hết video. Lần sau mở app sẽ có thứ tự mới.</p>}
+      </div>
+    </>
+  );
 }
 
 export function SearchBox({ initial = '', onBack }: { initial?: string; onBack?: () => void }) {

@@ -293,7 +293,8 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const seed = Number.isSafeInteger(req.data?.seed) ? Number(req.data.seed) : newSeed();
     const watched = c.role === 'mom' ? await watchedOn(c) : [];
     const mine = feed.videos.filter((v) => channelFitsViewer(v.categories, viewer));
-    return { ...feed, videos: mixFeed(mine, { seed, watched, limit: 80 }), viewer };
+    // Gửi sẵn 150 video (đã rút gọn mô tả) để nút "Xem thêm video" nối thêm ngay, không phải hỏi máy chủ
+    return { ...feed, videos: mixFeed(mine, { seed, watched, limit: 150 }).map(slim), viewer };
   },
 
   async search(req) {

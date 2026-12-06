@@ -19,7 +19,10 @@ export const videoCache = new Map<string, VideoItem>();
 export const remember = (vs: VideoItem[]) => vs.forEach((v) => videoCache.set(v.id, v));
 
 /** Trang chủ của mẹ đã tải lần gần nhất (giữ lại khi quay về, và để gợi ý "Xem tiếp"). */
-export const feedCache: { feed: Feed | null; at: number } = { feed: null, at: 0 };
+export const feedCache: { feed: Feed | null; at: number; shown: number } = { feed: null, at: 0, shown: 0 };
+/** Mỗi lần bấm "Xem thêm video" hiện thêm chừng này video */
+export const FEED_PAGE = 20;
+feedCache.shown = FEED_PAGE;
 
 /** Để app một lúc rồi mở lại thì coi như lần mở mới: xáo lại trang chủ. */
 export const RESHUFFLE_AFTER_MS = 10 * 60_000;
@@ -30,6 +33,6 @@ let seed = newSeed();
  * mở lại app sau một lúc, hoặc bấm "Tải video mới", thì đổi số để xáo lại.
  */
 export function feedSeed(reshuffle = false): number {
-  if (reshuffle) seed = newSeed();
+  if (reshuffle) { seed = newSeed(); feedCache.shown = FEED_PAGE; }
   return seed;
 }

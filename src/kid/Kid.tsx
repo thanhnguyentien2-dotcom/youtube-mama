@@ -3,7 +3,7 @@ import { friendlyError } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { Loading, VideoList } from '../components.tsx';
+import { Loading, PagedVideoList } from '../components.tsx';
 import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
 import { minutesLeft, refreshToday, watchedToday } from '../lib/screenTime.ts';
 
@@ -38,7 +38,7 @@ export function KidHome() {
         {err && !feed ? (
           <div class="empty">Chưa tải được video. <br /><button class="big sec" onClick={() => load()}>Thử lại</button></div>
         ) : !feed ? <Loading /> : (
-          <VideoList videos={feed.videos} empty="Bố mẹ chưa chọn video cho bé. Bé nhờ bố mẹ thêm kênh nhé." />
+          <PagedVideoList videos={feed.videos} empty="Bố mẹ chưa chọn video cho bé. Bé nhờ bố mẹ thêm kênh nhé." />
         )}
       </main>
     </div>
