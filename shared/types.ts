@@ -153,6 +153,8 @@ export interface LinkedDevice {
   name: string;
   linkedAt: number;
   lastSeenAt?: number;
+  /** Bản app máy này đang chạy (mã build), ghi mỗi lần máy tải trang chủ */
+  appVersion?: string;
   /** Ai xem trên máy này: người lớn tuổi (mặc định) hay trẻ em */
   profile?: ViewerProfile;
 }

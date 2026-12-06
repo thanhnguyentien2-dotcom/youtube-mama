@@ -470,3 +470,55 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .card:active .th { transform: none; }
 }
+
+/* ===== UI/UX đợt ba: khu quản lý dùng hằng ngày ===== */
+/* Thẻ trạng thái đầu Tổng quan */
+.status { margin-top: 14px; padding: 14px 16px; border-radius: 16px; border: 2px solid; }
+.status h2 { margin: 0 0 4px !important; font-size: 19px; }
+.status p { margin: 0; }
+.status.ok { display: flex; gap: 14px; align-items: center; background: var(--ok); color: var(--ok-ink); border-color: var(--ok-line); }
+.status-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #1e7a3c; color: #fff; font-size: 24px; font-weight: 800; }
+.status.warn { background: var(--warn); color: var(--warn-ink); border-color: var(--warn-line); }
+.status ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.status li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--warn-line); }
+.status li > span { flex: 1; font-weight: 600; }
+.status .btn { flex: none; display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); }
+/* Người xem: mỗi máy một thẻ */
+.arow h2 { margin-bottom: 8px; }
+.arow > .btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; margin-top: 14px; }
+.vlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vcard { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 72px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
+.vcard:active { background: var(--soft); }
+.vinfo { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.vinfo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vinfo .muted { margin: 0; }
+.vcount { flex: none; display: grid; justify-items: center; text-align: center; min-width: 58px; }
+.vcount b { font-size: 24px; line-height: 1.1; }
+.vcount small { font-size: 12px; color: var(--mute); line-height: 1.2; }
+.chev { flex: none; color: var(--mute); font-size: 24px; }
+.seen { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ok-ink); }
+.seen .dot { width: 9px; height: 9px; border-radius: 50%; background: #2e9a50; flex: none; }
+.seen.bad { color: var(--warn-ink); font-weight: 600; }
+.seen.bad .dot { background: #d99a00; }
+.muted.warnt { color: var(--warn-ink); font-weight: 600; }
+.linkbtn { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; color: var(--red); font-weight: 700; text-decoration: none; }
+.alist.compact img { width: 88px; }
+/* Lịch sử: đầu mục theo ngày, lý do cảnh báo, chặn ngay tại chỗ */
+.admin h2.dayh { font-size: 16px; color: var(--mute); text-transform: none; margin: 18px 0 2px; }
+.why { margin-top: 8px; }
+.why-h { margin: 0; font-weight: 700; font-size: 14px; color: var(--warn-ink); }
+.why .reasons { margin: 4px 0 8px; }
+.okline.small { display: inline-block; padding: 6px 10px; font-size: 14px; margin: 0; }
+/* Cài đặt: phần nối máy mới gọn lại khi đã có máy */
+.linkflow { margin-top: 8px; padding: 2px 14px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+.linkflow h3 { margin-top: 12px; }
+.btn.ghostbtn { background: transparent; border-color: transparent; color: var(--mute); }
+.devrow.focus { background: var(--soft); border-radius: 12px; padding-inline: 10px; }
+.devrow .seen { margin-top: 2px; }
+.vcard:focus-visible, .stat:focus-visible, .btn:focus-visible, .achip:focus-visible, .linkbtn:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.avatar.ph { line-height: 1; font-size: 22px; }
+.vcard { gap: 10px; padding: 12px 10px 12px 12px; }
+.vcount { min-width: 50px; }
+.vcount small { font-size: 12px; }
+.chev { font-size: 20px; margin-left: -2px; }
+.linkflow, .devrow, #cau-hoi, .status { scroll-margin-top: calc(80px + env(safe-area-inset-top)); }
