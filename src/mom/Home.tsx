@@ -7,6 +7,7 @@ import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
+import { warmPlayer } from '../lib/warmPlayer.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
@@ -29,6 +30,8 @@ export function MomHome() {
       .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
   };
+  // Tải sẵn trình phát lúc rảnh: bấm video là phát ngay
+  useEffect(() => { const t = setTimeout(warmPlayer, 1500); return () => clearTimeout(t); }, []);
   useEffect(() => {
     // Mỗi lần về trang chủ đều tải lại danh sách (vẫn hiện danh sách cũ trong lúc chờ)
     load();

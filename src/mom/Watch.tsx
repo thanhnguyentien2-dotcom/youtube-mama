@@ -99,7 +99,7 @@ export function MomWatch({ id }: { id: string }) {
           <>
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : canPlay ? <Player id={v.id} title={v.title} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
+            ) : canPlay ? <Player id={v.id} title={v.title} thumb={v.thumb} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
             {kid && <TimeLeft />}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
