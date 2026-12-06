@@ -296,6 +296,12 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .plyr-box .plyr__control--overlaid { padding: 28px; }
 .plyr-box .plyr__control--overlaid svg { width: 34px; height: 34px; }
 .plyr--fullscreen-fallback { z-index: 1000; }
+/* Nút to khi máy không cho tự phát: bật tiếng / bấm để xem */
+.player-wrap { position: relative; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left))) 0; }
+.player-wrap > .player { margin: 0; }
+.player-tap { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 26px; font-weight: 700; cursor: pointer; }
+.player-tap span { font-size: 44px; }
+.player-tap.sound { inset: auto 12px auto 12px; top: 12px; padding: 16px 20px; border-radius: 14px; background: #c62828; font-size: 22px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 
 /* Cỡ chữ con chọn cho máy của mẹ (Vừa / To / Rất to) */
 .mom { zoom: var(--mom-zoom, 1); }
