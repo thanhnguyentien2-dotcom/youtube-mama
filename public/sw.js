@@ -1,19 +1,32 @@
 // Service worker: chạy offline phần khung app + nhận thông báo đẩy (FCM web push).
-const VERSION = 'ytm-v1';
+// Mã phiên bản do bản build điền vào: mỗi lần deploy sw.js đổi nên điện thoại tự cài bản mới.
+const VERSION = 'ytm-__BUILD_ID__';
+// File build có mã băm không bao giờ đổi nội dung: để chung một chỗ qua các phiên bản,
+// để trang cũ còn đang mở vẫn lấy được file của nó cho tới lúc tự tải lại sang bản mới.
+const ASSETS = 'ytm-assets';
+const MAX_ASSETS = 80;
 // Chạy được cả ở gốc tên miền (Firebase) lẫn thư mục con (GitHub Pages)
 const BASE = new URL(self.registration.scope).pathname;
 const SHELL = ['', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'].map((p) => BASE + p);
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== ASSETS).map((k) => caches.delete(k))))
+      .then(trimAssets)
       .then(() => self.clients.claim()),
   );
 });
+
+/** Giữ kho file build gọn: bỏ bớt file cũ nhất khi quá nhiều */
+async function trimAssets() {
+  const c = await caches.open(ASSETS);
+  const keys = await c.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ASSETS)).map((k) => c.delete(k)));
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -36,7 +49,7 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith(BASE + 'assets/') || url.pathname.startsWith(BASE + 'icons/')) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+        if (res.ok) { const copy = res.clone(); caches.open(ASSETS).then((c) => c.put(req, copy)); }
         return res;
       })),
     );
