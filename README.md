@@ -61,30 +61,20 @@ linkCodes/{code}                   { familyId, profile, expireAt }  (10 phút, d
 
 ---
 
-## Triển khai (không cần cài gì trên máy)
+## Triển khai
 
-Mọi bước build và deploy đều do **GitHub Actions** làm. Anh chỉ cần thao tác trên trình duyệt.
+App mở tại: <https://ng-start-638a8.firebaseapp.com>
 
-1. **Nâng project lên gói Blaze**: <https://console.firebase.google.com/project/ng-start-638a8/usage/details>
-   (Cloud Functions và Secret Manager không chạy trên gói Spark. Nên đặt cảnh báo ngân sách khoảng 1–2 USD.)
-2. **Bật đăng nhập Google**: <https://console.firebase.google.com/project/ng-start-638a8/authentication/providers> → *Google* → *Enable*.
-3. **Tạo YouTube API key**:
-   - Bật API: <https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=ng-start-638a8>
-   - Tạo key: <https://console.cloud.google.com/apis/credentials?project=ng-start-638a8> → *Create credentials* → *API key* → *Restrict key* → chỉ chọn **YouTube Data API v3**.
-4. **Tạo Gemini API key**: <https://aistudio.google.com/apikey>
-5. **Mở Cloud Shell** (<https://shell.cloud.google.com/?show=terminal>), dán lệnh sau rồi Enter:
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/thanhnguyentien2-dotcom/youtube-mama/main/scripts/setup-gcp.sh | bash
-   ```
-   Khi script hỏi, dán YouTube key và Gemini key vào. Key được lưu thẳng vào Secret Manager và không hiện ra màn hình.
-   Cuối cùng script in ra `PROJECT_NUMBER=...`. Số này không phải bí mật.
-6. Đặt số đó vào **Settings → Secrets and variables → Actions → Variables** với tên `GCP_PROJECT_NUMBER`, hoặc gửi cho Claude đặt giúp. Từ lần đẩy code tiếp theo, app sẽ tự deploy lên:
-   - <https://ng-start-638a8.web.app>
-   - <https://ng-start-638a8.firebaseapp.com> (con nên dùng địa chỉ này để đăng nhập Google ổn định nhất trên iPhone)
+Việc build và deploy do **GitHub Actions** làm (`.github/workflows/deploy.yml`), không cần cài gì trên máy. Mỗi lần đẩy code lên nhánh `main`, workflow sẽ build web, build Cloud Functions rồi deploy lên Firebase.
 
-**Muốn đổi key sau này**: chạy lại bước 5, hoặc vào Secret Manager (<https://console.cloud.google.com/security/secret-manager?project=ng-start-638a8>) → chọn secret → *New version*. Sau đó chạy lại workflow (*Actions → Build & Deploy → Run workflow*).
+Để tự dựng một bản riêng, cần:
 
-Nếu đặt `YOUTUBE_API_KEY = demo`, máy chủ sẽ dùng dữ liệu mẫu. Cách này giúp thử luồng thật (nối máy, hỏi con, thông báo) mà không tốn quota.
+1. Một project Firebase dùng **gói Blaze** (Cloud Functions và Secret Manager không chạy trên gói Spark), có bật **đăng nhập Google**.
+2. Một **YouTube Data API v3 key** và một **Gemini API key**.
+3. Chạy `scripts/setup-gcp.sh` một lần trong Cloud Shell với `PROJECT=<your-project-id>` và `REPO=<owner>/<repo>`. Script lưu hai key vào Secret Manager (không hiện ra màn hình), tạo quyền cho GitHub Actions deploy, rồi in ra `PROJECT_NUMBER`.
+4. Đặt biến Actions `GCP_PROJECT_NUMBER` bằng số đó, và sửa project id trong `.firebaserc` và `deploy.yml` cho khớp.
+
+Muốn đổi key: thêm *New version* cho secret trong Secret Manager rồi chạy lại workflow. Nếu đặt `YOUTUBE_API_KEY = demo`, máy chủ dùng dữ liệu mẫu để thử luồng thật mà không tốn quota.
 
 ## Cài lên iPhone của mẹ
 1. Mở <https://ng-start-638a8.firebaseapp.com> bằng **Safari**, bấm Chia sẻ ⬆︎ → **Thêm vào MH chính**.
