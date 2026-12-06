@@ -13,14 +13,16 @@ import { MomChannel } from './mom/Channel.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
 import { OfflineBar } from './components.tsx';
-import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember } from './lib/ctx.ts';
-import { isKid, momPrefs, setMomPrefs } from './lib/momPrefs.ts';
+import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, gotFeed, bindFeedOwner } from './lib/ctx.ts';
+import { isKid, momPrefs } from './lib/momPrefs.ts';
 import { timeUp, watchedToday } from './lib/screenTime.ts';
 import { KidHome, TimeUp } from './kid/Kid.tsx';
 
 export function App() {
   const [api, setApi] = useState<Api | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  /** Đổi người dùng (nối máy, đăng xuất…): đổi luôn trang chủ đã lưu trên máy */
+  const setSessionBound = (s: Session) => { bindFeedOwner(s); setSession(s); };
   const [error, setError] = useState('');
   const route = useRoute();
   const prefs = momPrefs.use();
@@ -28,7 +30,7 @@ export function App() {
 
   useEffect(() => {
     loadApi()
-      .then(async (a) => { setApi(a); setSession(await a.session()); })
+      .then(async (a) => { const s = await a.session(); setApi(a); setSessionBound(s); })
       .catch(() => setError('Không mở được ứng dụng. Kiểm tra mạng rồi mở lại nhé.'));
   }, []);
 
@@ -48,8 +50,7 @@ export function App() {
       const showingTimeUp = isKid() && timeUp(momPrefs.get().viewer.minutesPerDay);
       if ((atHome && !showingTimeUp) || Date.now() - feedCache.at < 60_000) return;
       api.homeFeed(feedSeed(Date.now() - feedCache.at > RESHUFFLE_AFTER_MS)).then((f) => {
-        setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
-        feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos);
+        gotFeed(f);
       }).catch(() => { /* lỗi mạng: dùng cài đặt đã nhớ */ });
     };
     sync();
@@ -82,7 +83,7 @@ export function App() {
   }
 
   return (
-    <AppCtx.Provider value={{ api, session, setSession }}>
+    <AppCtx.Provider value={{ api, session, setSession: setSessionBound }}>
       {screen}
       {session.role === 'mom' && <OfflineBar />}
       {api.demo && <DemoBar />}

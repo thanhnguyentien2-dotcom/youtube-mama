@@ -55,16 +55,29 @@ export function firebaseApi(config: FirebaseOptions): Api {
   }
 
   async function readSession(u: User | null): Promise<Session> {
-    if (!u) return { role: 'none' };
-    const m = await getDoc(doc(db, 'members', u.uid)).catch(() => null);
+    if (!u) { forgetSession(); return { role: 'none' }; }
+    const known = knownSession(u.uid);
+    // Đã biết máy này của ai: mất mạng thì khỏi chờ, mạng chậm thì chờ tối đa vài giây
+    const m = known && navigator.onLine === false ? null : await Promise.race([
+      getDoc(doc(db, 'members', u.uid)).catch(() => null),
+      ...(known ? [new Promise<null>((r) => setTimeout(() => r(null), 5_000))] : []),
+    ]);
     if (m?.exists()) {
       familyId = m.get('familyId');
+      rememberSession(u.uid, m.get('role'), familyId);
       return { role: m.get('role'), familyId, displayName: u.displayName ?? undefined, email: u.email ?? undefined };
     }
+    // Mất mạng lúc mở app: dùng vai trò đã nhớ của đúng tài khoản này để vẫn vào được trang chủ đã lưu
+    if (!m && known) {
+      familyId = known.familyId;
+      return { role: known.role, familyId, displayName: u.displayName ?? undefined, email: u.email ?? undefined };
+    }
+    forgetSession(); // máy đã bị gỡ khỏi gia đình
     if (!u.isAnonymous) {
       // Con đăng nhập lần đầu: tạo gia đình
       const r = await call<{ familyId: string }>('setupFamily');
       familyId = r.familyId;
+      rememberSession(u.uid, 'child', familyId);
       return { role: 'child', familyId, displayName: u.displayName ?? undefined, email: u.email ?? undefined };
     }
     return { role: 'none' };
@@ -103,7 +116,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
       return { role: 'mom', familyId };
     },
 
-    signOut: () => signOut(auth),
+    signOut: async () => { forgetSession(); await signOut(auth); },
 
     homeFeed: (seed) => call('homeFeed', { seed }),
     search: (q) => call('search', { q }),
@@ -166,4 +179,19 @@ function deviceName() {
   if (/iPad/.test(ua)) return 'iPad của mẹ';
   if (/Android/.test(ua)) return 'Điện thoại Android của mẹ';
   return 'Máy của mẹ';
+}
+
+// Vai trò của máy này (mẹ/bé hay con) và mã gia đình, để mở app lúc mất mạng. Không lưu mã đăng nhập.
+const SESSION_KEY = 'ytm-session';
+function rememberSession(uid: string, role: 'mom' | 'child', familyId: string) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ uid, role, familyId })); } catch { /* bỏ qua */ }
+}
+function knownSession(uid: string): { role: 'mom' | 'child'; familyId: string } | null {
+  try {
+    const k = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    return k?.uid === uid && (k.role === 'mom' || k.role === 'child') && typeof k.familyId === 'string' && k.familyId ? k : null;
+  } catch { return null; }
+}
+function forgetSession() {
+  try { localStorage.removeItem(SESSION_KEY); } catch { /* bỏ qua */ }
 }

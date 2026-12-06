@@ -391,3 +391,11 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 /* Bấm vào video: thấy phản hồi ngay */
 .card:focus-visible .th { outline: 4px solid #ffb300; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .skel .th, .sk-line { animation: none; } }
+
+/* Mất mạng: màn xem video hiện ảnh mờ + lời báo cần có mạng */
+.offline-player { position: relative; }
+.offline-player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .35; }
+.offline-player .ph { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; color: #fff; font-size: 19px; line-height: 1.4; }
+.offline-player .ph span { font-size: 40px; }
+.offline-player .ph b { font-size: 24px; }
+.note.saved { background: var(--soft); color: var(--ink); border-color: var(--line); }

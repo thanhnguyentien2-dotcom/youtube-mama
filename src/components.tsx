@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Risk, VideoItem } from '../shared/types.ts';
 import { canSpeak, speak, stopSpeaking } from './lib/speak.ts';
 import { relTime } from './lib/time.ts';
-import { thumbOf } from './lib/thumb.ts';
+import { placeholderThumb, thumbOf } from './lib/thumb.ts';
 import { navigate } from './lib/router.ts';
 import { FEED_PAGE, feedCache, remember } from './lib/ctx.ts';
 import { isIOS, isStandalone } from './lib/device.ts';
@@ -65,7 +65,7 @@ export function VideoCard({ v }: { v: VideoItem }) {
   return (
     <button class="card" onClick={open}>
       <div class="th">
-        <img src={thumbOf(v)} alt="" loading="lazy" />
+        <img src={thumbOf(v)} alt="" loading="lazy" onError={(e) => { const i = e.currentTarget; const ph = placeholderThumb(v.channelTitle || v.id); if (i.src !== ph) i.src = ph; }} />
         {v.risk.level !== 'TRUSTED' && <RiskBadge risk={v.risk} />}
       </div>
       <h3>{v.title}</h3>

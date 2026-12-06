@@ -7,7 +7,7 @@ import { Player } from './Player.tsx';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { startCounting } from '../lib/screenTime.ts';
 import { TimeLeft } from '../kid/Kid.tsx';
-import { onReconnect } from '../lib/net.ts';
+import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
 
 export function MomWatch({ id }: { id: string }) {
@@ -17,6 +17,9 @@ export function MomWatch({ id }: { id: string }) {
   const [fresh, setFresh] = useState(false);
   /** Không mở được vì mạng (khác với video bị xoá): cho mẹ bấm Thử lại */
   const [netErr, setNetErr] = useState(false);
+  /** Máy mất mạng: video không phát được (YouTube không cho lưu video về máy) */
+  const [offline, setOffline] = useState(false);
+  const on = online.use();
   const [retry, setRetry] = useState(0);
   const prefs = momPrefs.use();
   // Máy của bé: chỉ video bố mẹ chọn cho bé
@@ -25,12 +28,13 @@ export function MomWatch({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
-    setV(videoCache.get(id)); setFresh(false); setNetErr(false);
+    setV(videoCache.get(id)); setFresh(false); setNetErr(false); setOffline(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
     api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
       .catch(() => {
         if (!alive) return;
         const cached = videoCache.get(id);
+        if (navigator.onLine === false) { setOffline(true); return; }
         // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
         // Máy của bé: không hỏi được máy chủ thì không mở
         if (!cached || kid || (trustedOnly && cached.risk.level !== 'TRUSTED')) { setV(null); setNetErr(true); }
@@ -39,7 +43,9 @@ export function MomWatch({ id }: { id: string }) {
     return () => { alive = false; };
   }, [id, trustedOnly, kid, retry]);
   // Có mạng lại khi đang báo lỗi mạng: tự mở lại
-  useEffect(() => (netErr ? onReconnect(() => setRetry((r) => r + 1)) : undefined), [netErr]);
+  useEffect(() => (netErr || offline ? onReconnect(() => setRetry((r) => r + 1)) : undefined), [netErr, offline]);
+  // Bấm vào video lúc đang mất mạng (trước khi máy chủ kịp trả lời): báo ngay, khỏi chờ
+  useEffect(() => { if (!on && !fresh) setOffline(true); }, [on, fresh]);
   // Hết video: cuộn xuống phần "Xem tiếp" để chọn video khác
   const onEnded = () => {
     const next = document.querySelector('.next');
@@ -61,7 +67,7 @@ export function MomWatch({ id }: { id: string }) {
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap wt">
-        {v === undefined ? <Loading /> : v === null && netErr ? (
+        {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <Loading /> : v === null && netErr ? (
           <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
         ) : v === null ? (
           <>
@@ -130,4 +136,25 @@ function nextVideos(v: VideoItem): VideoItem[] {
   const cats = new Set(v.categories ?? []);
   const same = all.filter((x) => x.channelId === v.channelId || x.categories?.some((c) => cats.has(c)));
   return [...same, ...all.filter((x) => !same.includes(x))].slice(0, 6);
+}
+
+/** Đã lưu trên máy mà máy này được xem: chỉ hiện tên và ảnh video (không phát) lúc mất mạng */
+function visibleOffline(v: VideoItem, kid: boolean, trustedOnly: boolean): boolean {
+  if (v.risk.level === 'HIDE' || v.risk.notApproved || v.risk.kid) return false;
+  return !trustedOnly && !kid ? true : v.risk.level === 'TRUSTED';
+}
+
+/** Mất mạng: nói rõ là xem video cần có mạng, có mạng lại thì tự mở */
+function OfflineWatch({ v, kid }: { v: VideoItem | null; kid: boolean }) {
+  const who = kid ? 'Bé nhờ bố mẹ bật' : 'Mẹ bật';
+  return (
+    <>
+      <div class="player offline-player">
+        {v?.thumb && <img src={v.thumb} alt="" />}
+        <div class="ph"><span aria-hidden="true">📶</span><b>Xem video cần có mạng</b>Máy đang mất mạng. {who} Wi-Fi hoặc 4G, có mạng lại video sẽ tự mở.</div>
+      </div>
+      {v && <><h2 class="wtitle">{v.title}</h2><ChannelLine v={v} /></>}
+      <div class="actbar"><button class="big pri" onClick={goHome}>← Về trang chủ chọn video khác</button></div>
+    </>
+  );
 }

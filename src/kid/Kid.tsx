@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { friendlyError } from '../lib/net.ts';
+import { friendlyError, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
+import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, gotFeed, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { Loading, PagedVideoList } from '../components.tsx';
-import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
+import { momPrefs } from '../lib/momPrefs.ts';
 import { minutesLeft, refreshToday, watchedToday } from '../lib/screenTime.ts';
 
 /** Trang chủ của bé: chỉ video từ kênh bố mẹ chọn cho bé. Không có ô tìm kiếm, không có nút hỏi. */
@@ -15,7 +15,7 @@ export function KidHome() {
   const load = (reshuffle = false) => {
     setErr('');
     api.homeFeed(feedSeed(reshuffle))
-      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .then((f) => { gotFeed(f); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)));
   };
   useEffect(() => {
@@ -24,7 +24,9 @@ export function KidHome() {
     // Mở lại app đang để ở trang chủ: tải video mới
     const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > 60_000) load(Date.now() - feedCache.at > RESHUFFLE_AFTER_MS); };
     document.addEventListener('visibilitychange', onShow);
-    return () => document.removeEventListener('visibilitychange', onShow);
+    // Có mạng lại: tự tải video mới
+    const off = onReconnect(() => load());
+    return () => { document.removeEventListener('visibilitychange', onShow); off(); };
   }, []);
 
   return (
