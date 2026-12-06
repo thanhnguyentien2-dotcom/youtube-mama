@@ -274,7 +274,7 @@ function MomScreen({ fam }: { fam: Family }) {
       <h2>Màn hình của mẹ</h2>
       <label class="check">
         <input type="checkbox" checked={fam.settings?.trustedOnly === true} onChange={(e) => set({ trustedOnly: (e.target as HTMLInputElement).checked })} />
-        <span><b>Mẹ chỉ xem kênh con đã duyệt</b> <span class="muted">· ẩn ô tìm kiếm; mẹ muốn xem kênh khác thì bấm “Hỏi con”, con bấm “An toàn + duyệt kênh”</span></span>
+        <span><b>Mẹ chỉ xem kênh con đã duyệt</b> <span class="muted">· ẩn ô tìm kiếm, mẹ chỉ thấy video từ các kênh con chọn</span></span>
       </label>
       <label class="lbl">Cỡ chữ trên máy của mẹ</label>
       <div class="seg" role="radiogroup" aria-label="Cỡ chữ trên máy của mẹ">

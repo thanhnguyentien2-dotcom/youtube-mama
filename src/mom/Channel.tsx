@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ChannelPage } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
-import { goBack } from '../lib/router.ts';
+import { goHome } from '../lib/router.ts';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { ApprovedMark, Loading, VideoList, WithMark } from '../components.tsx';
 
@@ -29,7 +29,7 @@ export function MomChannel({ id }: { id: string }) {
   return (
     <div class={kid ? "mom kid" : "mom"}>
       <header class="top slim">
-        <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
+        <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap">
         {err ? <div class="empty">{err}</div> : !page || !ch ? <Loading /> : (
@@ -52,7 +52,7 @@ export function MomChannel({ id }: { id: string }) {
               <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video ở trang chủ nhé.</div>
             ) : (
               <>
-                {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</div>}
+                {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Thấy lạ thì mẹ đừng tin theo nhé.</div>}
                 {page.hiddenCount > 0 && <div class="note">🛡 Đã ẩn {page.hiddenCount} video có dấu hiệu đáng ngờ.</div>}
                 <VideoList videos={page.videos} empty="Kênh này chưa có video mới." />
               </>

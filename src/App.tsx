@@ -10,7 +10,6 @@ import { MomHome } from './mom/Home.tsx';
 import { MomSearch } from './mom/Search.tsx';
 import { MomWatch } from './mom/Watch.tsx';
 import { MomChannel } from './mom/Channel.tsx';
-import { AskSent } from './mom/AskSent.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
 import { feedCache, remember } from './lib/ctx.ts';
@@ -63,7 +62,7 @@ export function App() {
 
   let screen;
   const [first, second] = route.parts;
-  // Máy của bé: không tìm kiếm, không hỏi; hết giờ thì chỉ còn màn hình "Hết giờ"
+  // Máy của bé: không tìm kiếm; hết giờ thì chỉ còn màn hình "Hết giờ"
   const kid = session.role === 'mom' && isKid(prefs);
   if (session.role === 'none') {
     screen = first === 'lien-ket' || first === 'me' ? <LinkScreen initialCode={route.query.get('code') ?? ''} /> : <Welcome />;
@@ -77,8 +76,6 @@ export function App() {
     screen = <MomWatch id={second} />;
   } else if (first === 'kenh' && second) {
     screen = <MomChannel id={second} />;
-  } else if (first === 'da-gui' && !kid) {
-    screen = <AskSent />;
   } else {
     screen = kid ? <KidHome /> : <MomHome />;
   }

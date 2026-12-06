@@ -18,7 +18,8 @@ export function KidHome() {
       .catch((e) => setErr(e.message));
   };
   useEffect(() => {
-    if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load();
+    // Mỗi lần về trang chủ đều tải lại danh sách
+    load();
     // Mở lại app đang để ở trang chủ: tải video mới
     const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > 60_000) load(); };
     document.addEventListener('visibilitychange', onShow);

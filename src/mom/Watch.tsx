@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { VideoItem } from '../../shared/types.ts';
 import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
-import { goBack, navigate } from '../lib/router.ts';
+import { goHome } from '../lib/router.ts';
 import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
-import { toast } from '../lib/toast.ts';
 import { Player } from './Player.tsx';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { startCounting } from '../lib/screenTime.ts';
@@ -12,11 +11,10 @@ import { TimeLeft } from '../kid/Kid.tsx';
 export function MomWatch({ id }: { id: string }) {
   const { api, session } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
-  const [asking, setAsking] = useState(false);
   /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
   const [fresh, setFresh] = useState(false);
   const prefs = momPrefs.use();
-  // Máy của bé: chỉ video bố mẹ chọn cho bé, không có nút hỏi
+  // Máy của bé: chỉ video bố mẹ chọn cho bé
   const kid = session.role === 'mom' && isKid(prefs);
   const trustedOnly = prefs.trustedOnly || kid;
 
@@ -42,37 +40,29 @@ export function MomWatch({ id }: { id: string }) {
   // Bé đang xem: đếm giờ xem hôm nay
   useEffect(() => (playing ? startCounting() : undefined), [playing]);
 
-  const ask = async () => {
-    setAsking(true);
-    try { await api.ask(id); navigate('/da-gui'); } catch (e: any) { toast(e.message); } finally { setAsking(false); }
-  };
-
   // Gợi ý xem tiếp: video khác cùng chủ đề trong trang chủ (chỉ kênh con đã chọn)
   const next = v ? nextVideos(v) : [];
 
   return (
     <div class={kid ? "mom kid has-bar" : "mom has-bar"}>
       <header class="top slim">
-        <button class="back-top" onClick={() => goBack('/')}>← Quay lại</button>
+        <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap wt">
         {v === undefined ? <Loading /> : v === null ? (
           <>
             <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
-            <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
+            <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
           </>
         ) : v.risk.kid || (kid && v.risk.level === 'HIDE') ? (
           <>
             <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Video này bố mẹ chưa chọn cho bé. Bé xem video khác ở trang chủ nhé.</div>
-            <div class="actbar"><button class="big pri" onClick={() => navigate('/')}>Về trang chủ</button></div>
+            <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
           </>
         ) : v.risk.notApproved ? (
           <>
-            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ muốn xem thì bấm “Hỏi con”.</div>
-            <div class="actbar">
-              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
-              <button class="big sec" onClick={() => navigate('/')}>Trang chủ</button>
-            </div>
+            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video khác ở trang chủ nhé.</div>
+            <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
           </>
         ) : v.risk.level === 'HIDE' ? (
           <>
@@ -81,7 +71,7 @@ export function MomWatch({ id }: { id: string }) {
               <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
             <div class="actbar">
-              <button class="big pri" onClick={() => navigate('/')}>Trang chủ</button>
+              <button class="big pri" onClick={goHome}>Trang chủ</button>
               <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />
             </div>
           </>
@@ -102,17 +92,14 @@ export function MomWatch({ id }: { id: string }) {
             )}
             {v.risk.level === 'NONE' && (v.risk.topic
               ? <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Video về {v.risk.topic.toLowerCase()} mẹ nên hỏi con trước khi tin theo.</div>
-              : <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ bấm “Hỏi con”.</p>)}
+              : <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ đừng tin theo nhé.</p>)}
             {next.length > 0 && (
               <section class="next">
                 <h2>Xem tiếp</h2>
                 <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
               </section>
             )}
-            {!kid && <div class="actbar">
-              <button class="big pri" disabled={asking} onClick={ask}>{asking ? 'Đang gửi…' : '🙋 Hỏi con'}</button>
-              {v.risk.level === 'WARN' && <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />}
-            </div>}
+            {!kid && v.risk.level === 'WARN' && <div class="actbar"><SpeakButton text={riskSpeech(v)} label="🔊 Nghe" /></div>}
           </>
         )}
       </main>
