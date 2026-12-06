@@ -9,6 +9,7 @@ import { startCounting } from '../lib/screenTime.ts';
 import { TimeLeft } from '../kid/Kid.tsx';
 import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
+import { startFor } from '../lib/resume.ts';
 
 export function MomWatch({ id }: { id: string }) {
   const { api, session } = useApp();
@@ -25,6 +26,8 @@ export function MomWatch({ id }: { id: string }) {
   // Máy của bé: chỉ video bố mẹ chọn cho bé
   const kid = session.role === 'mom' && isKid(prefs);
   const trustedOnly = prefs.trustedOnly || kid;
+  // Mở lại video đang xem dở (thoát app giữa chừng): phát tiếp từ chỗ đó
+  const [start] = useState(() => startFor(id));
 
   useEffect(() => {
     let alive = true;
@@ -99,7 +102,7 @@ export function MomWatch({ id }: { id: string }) {
           <>
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : canPlay ? <Player id={v.id} title={v.title} thumb={v.thumb} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
+            ) : canPlay ? <Player id={v.id} title={v.title} thumb={v.thumb} start={start} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
             {kid && <TimeLeft />}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />
