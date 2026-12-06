@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import type { Family, Question, TrustedChannel } from '../../shared/types.ts';
+import { KIDS_CATEGORY, viewerOf, type Family, type HistoryEntry, type LinkedDevice, type Question, type TrustedChannel } from '../../shared/types.ts';
+import { navigate } from '../lib/router.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
 import { thumbOf } from '../lib/thumb.ts';
@@ -10,20 +11,27 @@ export function Dashboard({ questions }: { questions?: Question[] }) {
   const { api } = useApp();
   const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
   const fam = useLive<Family>((cb) => api.onFamily(cb));
+  const devices = useLive<LinkedDevice[]>((cb) => api.onDevices(cb));
+  const history = useLive<HistoryEntry[]>((cb) => api.onHistory(cb));
   // Chờ đủ danh sách kênh và cài đặt, để không lỡ hiện nút "An toàn" sai khi mẹ chỉ xem kênh đã duyệt
-  if (!questions || !trusted || !fam) return <p class="muted">Đang tải…</p>;
+  if (!questions || !trusted || !fam) return <Loading />;
   const trustedIds = new Set((trusted ?? []).map((t) => t.id));
   const trustedOnly = fam?.settings?.trustedOnly === true;
   const pending = questions.filter((q) => q.status === 'pending');
   const done = questions.filter((q) => q.status !== 'pending').slice(0, 15);
   return (
     <>
-      <h2>Mẹ đang hỏi ({pending.length})</h2>
-      {!pending.length && <div class="aempty">Chưa có câu hỏi nào.</div>}
-      {pending.map((q) => <QuestionCard key={q.id} q={q} approved={trustedIds.has(q.video.channelId)} trustedOnly={trustedOnly} />)}
-      {done.length > 0 && (
+      <Setup trusted={trusted} devices={devices} />
+      <Today history={history} />
+      {pending.length > 0 && (
         <>
-          <h2>Đã trả lời</h2>
+          <h2>Câu hỏi chờ trả lời ({pending.length})</h2>
+          {pending.map((q) => <QuestionCard key={q.id} q={q} approved={trustedIds.has(q.video.channelId)} trustedOnly={trustedOnly} />)}
+        </>
+      )}
+      {done.length > 0 && (
+        <details class="adetails">
+          <summary>Câu hỏi đã trả lời ({done.length})</summary>
           <ul class="alist">
             {done.map((q) => (
               <li key={q.id}>
@@ -38,9 +46,62 @@ export function Dashboard({ questions }: { questions?: Question[] }) {
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
     </>
+  );
+}
+
+function Loading() {
+  return <p class="muted" aria-busy="true"><span class="spinner" /> Đang tải…</p>;
+}
+
+/** Các bước bắt đầu: chỉ hiện khi còn bước chưa xong, để người quản lý mới biết làm gì tiếp. */
+function Setup({ trusted, devices }: { trusted: TrustedChannel[]; devices?: LinkedDevice[] }) {
+  if (!devices) return null;
+  const hasKid = devices.some((d) => viewerOf(d.profile).mode === 'kid');
+  const kidChannels = trusted.filter((t) => t.categories.includes(KIDS_CATEGORY)).length;
+  const steps = [
+    { done: trusted.length > 0, title: 'Thêm kênh tin cậy', text: 'Chọn các kênh uy tín. Trang chủ của người xem chỉ có video từ những kênh này.', go: '/con/kenh', btn: 'Thêm kênh' },
+    { done: devices.length > 0, title: 'Nối máy người xem', text: 'Tạo mã 6 số cho máy của ông bà hoặc của bé.', go: '/con/cai-dat', btn: 'Tạo mã' },
+    ...(hasKid ? [{ done: kidChannels > 0, title: `Gắn chủ đề “${KIDS_CATEGORY}”`, text: `Máy của bé chỉ hiện kênh có chủ đề “${KIDS_CATEGORY}”.`, go: '/con/kenh', btn: 'Gắn chủ đề' }] : []),
+  ];
+  const left = steps.filter((s) => !s.done).length;
+  if (!left) return null;
+  return (
+    <section class="setup" aria-labelledby="setup-h">
+      <h2 id="setup-h">Bắt đầu ({steps.length - left}/{steps.length})</h2>
+      <ol class="setup-list">
+        {steps.map((s, i) => (
+          <li key={s.title} class={s.done ? 'done' : ''}>
+            <span class="setup-n" aria-hidden="true">{s.done ? '✓' : i + 1}</span>
+            <div>
+              <div class="t">{s.title}{s.done && <span class="sr"> (đã xong)</span>}</div>
+              {!s.done && <p class="muted">{s.text}</p>}
+            </div>
+            {!s.done && <button class="btn pri small" onClick={() => navigate(s.go)}>{s.btn}</button>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Hôm nay: số video đã xem, số video bị cảnh báo, lối tắt sang Lịch sử. */
+function Today({ history }: { history?: HistoryEntry[] }) {
+  if (!history) return null;
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const today = history.filter((h) => h.watchedAt >= start.getTime());
+  const warn = today.filter((h) => h.video.risk.level === 'WARN').length;
+  return (
+    <section aria-labelledby="today-h">
+      <h2 id="today-h">Hôm nay</h2>
+      <div class="stats">
+        <a class="stat" href="#/con/lich-su"><b>{today.length}</b><span>video đã xem</span></a>
+        <a class={'stat' + (warn ? ' warn' : '')} href="#/con/lich-su"><b>{warn}</b><span>video bị cảnh báo</span></a>
+      </div>
+      {!history.length && <p class="muted">Khi người xem mở video, lịch sử sẽ hiện ở đây và ở mục Lịch sử.</p>}
+    </section>
   );
 }
 

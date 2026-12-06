@@ -49,7 +49,7 @@ export function MomWatch({ id }: { id: string }) {
   // Hết video: cuộn xuống phần "Xem tiếp" để chọn video khác
   const onEnded = () => {
     const next = document.querySelector('.next');
-    if (next) { next.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Hết video. Chọn video xem tiếp ở dưới nhé.'); }
+    if (next) { next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); toast('Hết video. Chọn video xem tiếp ở dưới nhé.'); }
   }; // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
   // Máy của bé: "đã duyệt" là cho cả nhà, chưa chắc cho bé, nên luôn chờ máy chủ xác nhận

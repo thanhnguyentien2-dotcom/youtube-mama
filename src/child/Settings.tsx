@@ -13,7 +13,7 @@ import { enabledStrictTopics, STRICT_TOPICS } from '../../shared/topics.ts';
 export function Settings() {
   const { api, session, setSession } = useApp();
   const fam = useLive<Family>((cb) => api.onFamily(cb));
-  if (!fam) return <p class="muted">Đang tải…</p>;
+  if (!fam) return <p class="muted" aria-busy="true"><span class="spinner" /> Đang tải…</p>;
   return (
     <>
       <LinkDevice />
@@ -66,13 +66,14 @@ function LinkDevice() {
   return (
     <section class="asec">
       <h2>Nối máy người xem</h2>
-      <label class="lbl">Máy sắp nối dành cho</label>
+      <p class="lbl" id="mode-q">1. Máy này dành cho ai?</p>
       <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
       {mode === 'kid' && (
-        <p class="muted">Máy của bé chỉ hiện kênh có chủ đề “{KIDS_CATEGORY}”, không có ô tìm kiếm, mặc định xem {DEFAULT_KID_MINUTES} phút mỗi ngày. Con nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
+        <p class="muted">Mặc định bé xem {DEFAULT_KID_MINUTES} phút mỗi ngày, đổi được sau khi nối. Nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
       )}
+      <p class="lbl">2. Làm trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}</p>
       <ol class="steps">
-        <li>Trên máy {mode === 'kid' ? 'của bé' : 'của mẹ'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
+        <li>Trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
         <li>Mở app từ màn hình chính, chọn <b>Ông bà, bé: nhập mã nối máy</b>.</li>
         <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
         {mode === 'kid' && <li>Để bé không thoát ra ngoài: trên iPhone/iPad bật <b>Truy cập được hướng dẫn</b> (Cài đặt › Trợ năng), trên Android dùng <b>Ghim ứng dụng</b>.</li>}
@@ -81,13 +82,13 @@ function LinkDevice() {
         <div class="linkbox">
           <div class="bigcode" aria-label={`Mã ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</div>
           <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p class="muted">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
+          <p class="muted" aria-live="off">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
         </div>
       ) : (
-        <button class="btn pri" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : mode === 'kid' ? 'Tạo mã cho máy của bé' : 'Tạo mã cho máy của mẹ'}</button>
+        <button class="btn pri wide" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : busy ? 'Đang tạo mã…' : mode === 'kid' ? 'Tạo mã cho máy của bé' : 'Tạo mã cho máy của ông bà'}</button>
       )}
       <h3>Máy đã nối</h3>
-      {devices && !devices.length && <p class="muted">Chưa có máy nào.</p>}
+      {devices && !devices.length && <div class="aempty">Chưa có máy nào. Tạo mã ở trên rồi nhập trên máy người xem.</div>}
       <ul class="alist">
         {devices?.map((d) => <DeviceRow key={d.id} d={d} />)}
       </ul>
@@ -95,16 +96,19 @@ function LinkDevice() {
   );
 }
 
-const MODES: { key: ViewerMode; label: string; icon: string }[] = [
-  { key: 'senior', label: 'Người lớn tuổi', icon: '👵' },
-  { key: 'kid', label: 'Trẻ em', icon: '🧒' },
+const MODES: { key: ViewerMode; label: string; icon: string; desc: string }[] = [
+  { key: 'senior', label: 'Ông bà', icon: '👵', desc: 'Chữ to, nút to, dễ bấm. Cảnh báo video đáng ngờ.' },
+  { key: 'kid', label: 'Trẻ em', icon: '🧒', desc: `Chỉ kênh “${KIDS_CATEGORY}”, không tìm kiếm, giới hạn giờ xem.` },
 ];
 
-function ModePicker({ value, onChange, disabled = false }: { value: ViewerMode; onChange: (m: ViewerMode) => void; disabled?: boolean }) {
+function ModePicker({ value, onChange, disabled = false, compact = false }: { value: ViewerMode; onChange: (m: ViewerMode) => void; disabled?: boolean; compact?: boolean }) {
   return (
-    <div class="seg" role="radiogroup" aria-label="Chế độ người xem">
+    <div class={'seg' + (compact ? '' : ' modes')} role="radiogroup" aria-label="Chế độ người xem">
       {MODES.map((m) => (
-        <button key={m.key} role="radio" aria-checked={value === m.key} disabled={disabled} onClick={() => value !== m.key && onChange(m.key)}>{m.icon} {m.label}</button>
+        <button key={m.key} role="radio" aria-checked={value === m.key} disabled={disabled} onClick={() => value !== m.key && onChange(m.key)}>
+          <span class="mode-t"><span aria-hidden="true">{m.icon}</span> {m.label}</span>
+          {!compact && <span class="mode-d">{m.desc}</span>}
+        </button>
       ))}
     </div>
   );
@@ -127,11 +131,11 @@ function DeviceRow({ d }: { d: LinkedDevice }) {
       <div>
         <div class="t">{d.name}</div>
         <div class="muted">
-          {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : 'Người lớn tuổi'}
+          {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : 'Ông bà'}
           {d.lastSeenAt ? ` · mở app ${relTime(d.lastSeenAt)}` : ` · nối lúc ${clock(d.linkedAt)}`}
         </div>
       </div>
-      <button class="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Xong' : 'Sửa'}</button>
+      <button class="btn small" aria-expanded={open} aria-label={open ? 'Xong' : `Sửa ${d.name}`} onClick={() => setOpen(!open)}>{open ? 'Xong' : 'Sửa'}</button>
       {open && (
         <div class="devedit">
           <label class="lbl" for={'dn-' + d.id}>Tên máy</label>
@@ -140,7 +144,7 @@ function DeviceRow({ d }: { d: LinkedDevice }) {
             <button class="btn">Lưu</button>
           </form>
           <label class="lbl">Người xem</label>
-          <ModePicker value={p.mode} onChange={(m) => save({ profile: m === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' } })} />
+          <ModePicker compact value={p.mode} onChange={(m) => save({ profile: m === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' } })} />
           {p.mode === 'kid' && (
             <>
               <label class="lbl">Bé được xem mỗi ngày</label>
@@ -176,8 +180,8 @@ function Notifications({ fam }: { fam: Family }) {
   return (
     <section class="asec">
       <h2>Thông báo</h2>
-      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnAsk !== false} onChange={toggle('notifyOnAsk')} /> Báo khi mẹ hỏi về một video</label>
-      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnWarn !== false} onChange={toggle('notifyOnWarn')} /> Báo khi mẹ xem video bị cảnh báo</label>
+      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnWarn !== false} onChange={toggle('notifyOnWarn')} /> Báo khi người xem mở video bị cảnh báo</label>
+      <label class="check"><input type="checkbox" checked={fam.settings?.notifyOnAsk !== false} onChange={toggle('notifyOnAsk')} /> Báo khi có câu hỏi về một video</label>
       <p class="muted">{state ? PUSH_TEXT[state] : '…'}</p>
       {(state === 'off') && (
         <button class="btn pri" onClick={async () => {
@@ -217,13 +221,14 @@ function General({ fam }: { fam: Family }) {
   return (
     <section class="asec">
       <h2>Chung</h2>
-      <label class="lbl" for="cname">Mẹ gọi con là</label>
+      <label class="lbl" for="cname">Người xem gọi bạn là</label>
+      <p class="muted">Dùng trong câu như “Video từ các kênh con đã chọn”.</p>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); api.updateFamily({ childName: name.trim().slice(0, 40) || 'Con' }).then(() => toast('Đã lưu.')); }}>
         <input id="cname" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         <button class="btn">Lưu</button>
       </form>
-      <label class="lbl">Chủ đề trên trang chủ của mẹ</label>
-      <p class="muted">Thứ tự ở đây là thứ tự mẹ thấy. Chủ đề chưa có video sẽ tự ẩn với mẹ.</p>
+      <p class="lbl">Chủ đề trên trang chủ</p>
+      <p class="muted">Thứ tự ở đây là thứ tự người xem thấy. Chủ đề chưa có video sẽ tự ẩn.</p>
       <ul class="catlist">
         {cats.map((c, i) => (
           <li key={c}>
@@ -235,7 +240,7 @@ function General({ fam }: { fam: Family }) {
         ))}
       </ul>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (cat.trim()) { saveCats([...cats, cat]); setCat(''); } }}>
-        <input placeholder="Chủ đề mới, ví dụ: Thể dục" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
+        <input aria-label="Chủ đề mới" placeholder="Chủ đề mới, ví dụ: Thể dục" value={cat} onInput={(e) => setCat((e.target as HTMLInputElement).value)} />
         <button class="btn">Thêm</button>
       </form>
     </section>
@@ -251,12 +256,12 @@ function StrictTopics({ fam }: { fam: Family }) {
   }).catch((e) => toast(e.message));
   return (
     <section class="asec">
-      <h2>Ưu tiên kênh con đã duyệt</h2>
-      <p class="muted">Khi mẹ tìm về những chủ đề này, video từ kênh con chưa duyệt có dấu “⚠ Chưa duyệt” và xếp sau video của kênh con đã chọn.</p>
+      <h2>Khi ông bà tìm kiếm</h2>
+      <p class="muted">Với các chủ đề được đánh dấu, video từ kênh chưa duyệt có nhãn “⚠ Chưa duyệt” và xếp sau video của kênh tin cậy.</p>
       {STRICT_TOPICS.map((t) => (
         <label key={t.key} class="check">
           <input type="checkbox" checked={on.includes(t.key)} onChange={(e) => toggle(t.key, (e.target as HTMLInputElement).checked)} />
-          <span><b>{t.label}</b> <span class="muted">· {t.hint}</span></span>
+          <span><b>{t.label}</b><span class="muted desc">{t.hint}</span></span>
         </label>
       ))}
     </section>
@@ -271,13 +276,13 @@ function MomScreen({ fam }: { fam: Family }) {
   const size = textSizeOf(fam.settings?.textSize);
   return (
     <section class="asec">
-      <h2>Màn hình của mẹ</h2>
+      <h2>Máy của ông bà</h2>
       <label class="check">
         <input type="checkbox" checked={fam.settings?.trustedOnly === true} onChange={(e) => set({ trustedOnly: (e.target as HTMLInputElement).checked })} />
-        <span><b>Mẹ chỉ xem kênh con đã duyệt</b> <span class="muted">· ẩn ô tìm kiếm, mẹ chỉ thấy video từ các kênh con chọn</span></span>
+        <span><b>Chỉ xem kênh đã duyệt</b><span class="muted desc">Ẩn ô tìm kiếm. Máy của ông bà chỉ có video từ các kênh tin cậy. Nên bật nếu ông bà dễ bấm nhầm.</span></span>
       </label>
-      <label class="lbl">Cỡ chữ trên máy của mẹ</label>
-      <div class="seg" role="radiogroup" aria-label="Cỡ chữ trên máy của mẹ">
+      <p class="lbl">Cỡ chữ</p>
+      <div class="seg" role="radiogroup" aria-label="Cỡ chữ trên máy của ông bà">
         {TEXT_SIZES.map((t) => (
           <button key={t.key} role="radio" aria-checked={size === t.key} style={{ fontSize: `${Math.round(15 * t.zoom)}px` }}
             onClick={() => size !== t.key && set({ textSize: t.key })}>{t.label}</button>

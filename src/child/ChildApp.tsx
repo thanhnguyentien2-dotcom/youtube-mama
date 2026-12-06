@@ -9,7 +9,7 @@ import { Settings } from './Settings.tsx';
 
 // Biểu tượng đơn giản (nét vẽ), dùng cho thanh mục ở dưới màn hình điện thoại
 const ICONS: Record<string, string> = {
-  '': 'M4 5h16v11H9l-5 4z M9 9.5h6 M9 12.5h4',
+  '': 'M4 11.5 12 5l8 6.5 M6.5 10v9h11v-9 M10 19v-5h4v5',
   'lich-su': 'M12 7v5l3 2 M3.5 12a8.5 8.5 0 1 0 2.5-6 M3 4v4h4',
   kenh: 'M3 6h18v12H3z M10 9.5l4.5 2.5L10 14.5z',
   chan: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z M6 6l12 12',
@@ -17,7 +17,7 @@ const ICONS: Record<string, string> = {
 };
 
 const TABS = [
-  ['', 'Câu hỏi'],
+  ['', 'Tổng quan'],
   ['lich-su', 'Lịch sử'],
   ['kenh', 'Kênh'],
   ['chan', 'Chặn'],
@@ -25,7 +25,7 @@ const TABS = [
 ] as const;
 
 const TITLES: Record<string, string> = {
-  '': 'Mẹ hỏi', 'lich-su': 'Lịch sử xem', kenh: 'Kênh tin cậy', chan: 'Chặn & từ khoá', 'cai-dat': 'Cài đặt',
+  '': 'Tổng quan', 'lich-su': 'Lịch sử xem', kenh: 'Kênh tin cậy', chan: 'Chặn & từ khoá', 'cai-dat': 'Cài đặt',
 };
 
 export function ChildApp({ tab }: { tab: string }) {
@@ -38,7 +38,7 @@ export function ChildApp({ tab }: { tab: string }) {
       <header class="atop">
         <div class="atop-row">
           <strong><span class="brand">YouTube Mama · </span>{TITLES[current]}</strong>
-          <button class="ghost" onClick={() => navigate('/')}>Xem như mẹ →</button>
+          <button class="ghost" onClick={() => navigate('/')} aria-label="Xem thử màn hình của người xem">Xem thử →</button>
         </div>
       </header>
       <nav class="tabs" aria-label="Mục quản lý">
@@ -46,7 +46,7 @@ export function ChildApp({ tab }: { tab: string }) {
           <a key={k} href={'#/con' + (k ? '/' + k : '')} aria-current={current === k ? 'page' : undefined}>
             <span class="ti">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k]} /></svg>
-              {k === '' && pending > 0 && <span class="count" aria-label={`${pending} câu hỏi mới`}>{pending}</span>}
+              {k === '' && pending > 0 && <span class="count" aria-label={`${pending} câu hỏi chờ trả lời`}>{pending}</span>}
             </span>
             <span class="tl">{label}</span>
           </a>

@@ -29,7 +29,7 @@ export function ChannelPicker({ children, suggestions }: {
   return (
     <div class="picker">
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); run(input); }}>
-        <input placeholder="@tenkenh, link hoặc tên kênh" value={input} onInput={(e) => setInput((e.target as HTMLInputElement).value)} />
+        <input type="search" enterKeyHint="search" aria-label="Tìm kênh: @tenkenh, link hoặc tên kênh" placeholder="@tenkenh, link hoặc tên kênh" value={input} onInput={(e) => setInput((e.target as HTMLInputElement).value)} />
         <button class="btn pri" disabled={busy}>{busy ? 'Đang tìm…' : 'Tìm kênh'}</button>
       </form>
       {suggestions && !p && (
@@ -46,7 +46,7 @@ export function ChannelPicker({ children, suggestions }: {
           ))}
         </details>
       )}
-      {err && <p class="aerr">{err}</p>}
+      {err && <p class="aerr" role="alert">{err}</p>}
       {p && <Preview p={p}>{children(p, reset)}</Preview>}
     </div>
   );
