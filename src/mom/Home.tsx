@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { friendlyError, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { feedCache, remember, useApp } from '../lib/ctx.ts';
+import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { ErrorBox, SearchBox, SkeletonList, VideoList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
@@ -11,7 +11,7 @@ import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
 const ALL = 'Tất cả';
 let lastCat = ALL;
 /** Mở lại app sau từng này phút thì tự tải video mới (app cài ra màn hình chính không có nút tải lại). */
-const STALE_MS = 10 * 60_000;
+const STALE_MS = RESHUFFLE_AFTER_MS;
 
 export function MomHome() {
   const { api, session } = useApp();
@@ -21,9 +21,9 @@ export function MomHome() {
   const [cat, setCat] = useState(lastCat);
   const { trustedOnly } = momPrefs.use();
 
-  const load = () => {
+  const load = (reshuffle = false) => {
     setErr(''); setBusy(true);
-    api.homeFeed()
+    api.homeFeed(feedSeed(reshuffle))
       .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
@@ -31,10 +31,10 @@ export function MomHome() {
   useEffect(() => {
     // Mỗi lần về trang chủ đều tải lại danh sách (vẫn hiện danh sách cũ trong lúc chờ)
     load();
-    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(); };
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(true); };
     document.addEventListener('visibilitychange', onShow);
     // Có mạng lại: tự tải, mẹ không phải bấm gì
-    const off = onReconnect(load);
+    const off = onReconnect(() => load());
     return () => { document.removeEventListener('visibilitychange', onShow); off(); };
   }, []);
 
@@ -73,13 +73,13 @@ export function MomHome() {
         )}
         {busy && feed && <p class="refreshing" role="status"><span class="spinner" /> Đang cập nhật video mới…</p>}
         {err && !feed ? (
-          <ErrorBox text={err} onRetry={busy ? undefined : load} />
+          <ErrorBox text={err} onRetry={busy ? undefined : () => load()} />
         ) : !feed ? <SkeletonList /> : (
           <>
             <VideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
             <div class="more">
               {err && <p class="note" role="alert">{err}</p>}
-              <button class="big sec" disabled={busy} onClick={load}>{busy ? 'Đang tải…' : '↻ Tải video mới'}</button>
+              <button class="big sec" disabled={busy} onClick={() => { load(true); window.scrollTo({ top: 0 }); }}>{busy ? 'Đang tải…' : '↻ Tải video mới'}</button>
             </div>
           </>
         )}

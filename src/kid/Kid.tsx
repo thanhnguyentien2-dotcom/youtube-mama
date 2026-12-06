@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { friendlyError } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { feedCache, remember, useApp } from '../lib/ctx.ts';
+import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { Loading, VideoList } from '../components.tsx';
 import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
@@ -12,9 +12,9 @@ export function KidHome() {
   const { api, session } = useApp();
   const [feed, setFeed] = useState<Feed | null>(feedCache.feed);
   const [err, setErr] = useState('');
-  const load = () => {
+  const load = (reshuffle = false) => {
     setErr('');
-    api.homeFeed()
+    api.homeFeed(feedSeed(reshuffle))
       .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)));
   };
@@ -22,7 +22,7 @@ export function KidHome() {
     // Mỗi lần về trang chủ đều tải lại danh sách
     load();
     // Mở lại app đang để ở trang chủ: tải video mới
-    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > 60_000) load(); };
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > 60_000) load(Date.now() - feedCache.at > RESHUFFLE_AFTER_MS); };
     document.addEventListener('visibilitychange', onShow);
     return () => document.removeEventListener('visibilitychange', onShow);
   }, []);
@@ -36,7 +36,7 @@ export function KidHome() {
       </header>
       <main class="wrap">
         {err && !feed ? (
-          <div class="empty">Chưa tải được video. <br /><button class="big sec" onClick={load}>Thử lại</button></div>
+          <div class="empty">Chưa tải được video. <br /><button class="big sec" onClick={() => load()}>Thử lại</button></div>
         ) : !feed ? <Loading /> : (
           <VideoList videos={feed.videos} empty="Bố mẹ chưa chọn video cho bé. Bé nhờ bố mẹ thêm kênh nhé." />
         )}

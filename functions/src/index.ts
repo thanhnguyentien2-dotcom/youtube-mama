@@ -13,6 +13,7 @@ import {
 import { needsLlm, scoreVideo } from '../../shared/risk.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
 import { demoData } from '../../shared/demo.ts';
+import { mixFeed, newSeed } from '../../shared/feedMix.ts';
 import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
 import { notifyChild } from './push.ts';
@@ -287,8 +288,12 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
         demo: src.demo,
       };
     });
-    // Lọc theo người xem trước rồi mới cắt 80 video, để kênh của bé không bị video của người lớn đẩy mất
-    return { ...feed, videos: feed.videos.filter((v) => channelFitsViewer(v.categories, viewer)).slice(0, 80), viewer };
+    // Lọc theo người xem trước rồi mới xáo và cắt 80 video, để kênh của bé không bị video của người lớn đẩy mất.
+    // Máy gửi seed (đổi mỗi lần mở app): cùng seed thì cùng thứ tự, nên xem xong quay lại vẫn thấy danh sách quen.
+    const seed = Number.isSafeInteger(req.data?.seed) ? Number(req.data.seed) : newSeed();
+    const watched = c.role === 'mom' ? await watchedOn(c) : [];
+    const mine = feed.videos.filter((v) => channelFitsViewer(v.categories, viewer));
+    return { ...feed, videos: mixFeed(mine, { seed, watched, limit: 80 }), viewer };
   },
 
   async search(req) {
@@ -445,10 +450,21 @@ async function runSearch(c: Caller, q: string) {
 }
 
 /** Video mới của các kênh con đã duyệt (trang chủ của mẹ). Thông tin kênh / video đều được đệm nên gọi lại rẻ. */
+/** Video máy này đã xem gần đây (để đẩy xuống dưới trang chủ). Chỉ đọc vài chục bản ghi lịch sử, không tốn quota YouTube. */
+async function watchedOn(c: Caller): Promise<string[]> {
+  try {
+    const s = await fam(c.familyId).collection('history').orderBy('watchedAt', 'desc').limit(100).get();
+    return s.docs.filter((d) => (d.get('deviceId') ?? c.uid) === c.uid).map((d) => d.get('videoId') as string);
+  } catch { return []; }
+}
+
+/** Số video mới lấy từ mỗi kênh. playlistItems tốn 1 đơn vị dù lấy 10 hay 20, kết quả được đệm 3 giờ. */
+const UPLOADS_PER_CHANNEL = 20;
+
 async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> {
   const trustedIds = [...ctx.trusted.keys()].filter((id) => !ctx.blocked.has(id)).slice(0, MAX_TRUSTED_CHANNELS);
   const channels = await src.channels(trustedIds);
-  const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, 10).catch(() => [] as string[])));
+  const perChannel = await Promise.all([...channels.values()].map((ch) => src.uploads(ch, UPLOADS_PER_CHANNEL).catch(() => [] as string[])));
   const videos = [...(await src.videos(perChannel.flat())).values()].filter((v) => v.embeddable !== false && !isShort(v));
   const items = (await assess(src, videos, ctx, false)).filter((v) => v.risk.level !== 'HIDE');
   return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
