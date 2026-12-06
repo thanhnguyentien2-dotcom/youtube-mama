@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { friendlyError, online, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { FEED_PAGE, RESHUFFLE_AFTER_MS, feedCache, feedSeed, gotFeed, useApp } from '../lib/ctx.ts';
+import { FEED_PAGE, feedCache, feedRound, gotFeed, newRound, newRoundIfReopened, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
@@ -11,8 +11,6 @@ import { warmPlayer } from '../lib/warmPlayer.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
-/** Mở lại app sau từng này phút thì tự tải video mới (app cài ra màn hình chính không có nút tải lại). */
-const STALE_MS = RESHUFFLE_AFTER_MS;
 
 export function MomHome() {
   const { api, session } = useApp();
@@ -24,8 +22,9 @@ export function MomHome() {
   const on = online.use();
 
   const load = (reshuffle = false) => {
+    if (reshuffle) { newRound(); setFeed(feedCache.feed); }
     setErr(''); setBusy(true);
-    api.homeFeed(feedSeed(reshuffle))
+    api.homeFeed(feedRound())
       .then((f) => { gotFeed(f); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
@@ -34,8 +33,10 @@ export function MomHome() {
   useEffect(() => { const t = setTimeout(warmPlayer, 1500); return () => clearTimeout(t); }, []);
   useEffect(() => {
     // Mỗi lần về trang chủ đều tải lại danh sách (vẫn hiện danh sách cũ trong lúc chờ)
+    // Quay lại app sau một lúc (đã mở lại app) thì xáo lại ngay
+    if (newRoundIfReopened()) setFeed(feedCache.feed);
     load();
-    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(true); };
+    const onShow = () => { if (document.visibilityState === 'visible') { if (newRoundIfReopened()) setFeed(feedCache.feed); load(); } };
     document.addEventListener('visibilitychange', onShow);
     // Có mạng lại: tự tải, mẹ không phải bấm gì
     const off = onReconnect(() => load());

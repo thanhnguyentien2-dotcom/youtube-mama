@@ -53,3 +53,9 @@ test('mixFeed: chỉ một kênh thì vẫn trả đủ', () => {
   const one = pool.filter((v) => v.channelId === 'A');
   assert.equal(mixFeed(one, { seed: 2, now, limit: 5 }).length, 5);
 });
+
+test('mixFeed: video vừa đứng đầu lần trước bị đẩy xuống', () => {
+  const first = mixFeed(pool, { seed: 3, now, limit: 6 }).map((v) => v.id);
+  const next = mixFeed(pool, { seed: 4, now, limit: 6, recent: first }).map((v) => v.id);
+  assert.ok(next.filter((id) => first.includes(id)).length <= 1);
+});
