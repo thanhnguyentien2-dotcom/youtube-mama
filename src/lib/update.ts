@@ -1,6 +1,8 @@
 // Tự cập nhật bản mới: người lớn tuổi không biết tắt hẳn app rồi mở lại, nên app tự kiểm tra
 // và tự tải lại sang bản mới vào lúc không làm phiền (không bao giờ giữa lúc đang xem video).
 
+import { precacheLoadedAssets } from './offline.ts';
+
 const BASE = import.meta.env.BASE_URL;
 const CHECK_EVERY_MS = 15 * 60_000;
 /** Đã thử tải lại sang bản này mà máy chủ vẫn trả bản cũ (bộ nhớ đệm): chờ chừng này rồi mới thử lại */
@@ -65,7 +67,7 @@ export function setupAutoUpdate() {
 
   addEventListener('load', () => {
     navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE, updateViaCache: 'none' })
-      .then((r) => { reg = r; })
+      .then((r) => { reg = r; setTimeout(() => precacheLoadedAssets().catch(() => {}), 3_000); })
       .catch(() => {});
     setTimeout(() => check(reg), 5_000);
   });

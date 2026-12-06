@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { friendlyError, onReconnect } from '../lib/net.ts';
+import { friendlyError, online, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { FEED_PAGE, RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
+import { FEED_PAGE, RESHUFFLE_AFTER_MS, feedCache, feedSeed, gotFeed, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
 import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
-import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
+import { momPrefs } from '../lib/momPrefs.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
@@ -20,11 +20,12 @@ export function MomHome() {
   const [busy, setBusy] = useState(false);
   const [cat, setCat] = useState(lastCat);
   const { trustedOnly } = momPrefs.use();
+  const on = online.use();
 
   const load = (reshuffle = false) => {
     setErr(''); setBusy(true);
     api.homeFeed(feedSeed(reshuffle))
-      .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
+      .then((f) => { gotFeed(f); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
   };
@@ -76,7 +77,7 @@ export function MomHome() {
           <ErrorBox text={err} onRetry={busy ? undefined : () => load()} />
         ) : !feed ? <SkeletonList /> : (
           <>
-            {err && <p class="note" role="alert">{err}</p>}
+            {err && (on ? <p class="note" role="alert">{err}</p> : <p class="note saved" role="status">Đây là video đã lưu trên máy từ lần trước. Xem video cần có mạng, có mạng lại app sẽ tự cập nhật.</p>)}
             <PagedVideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
           </>
         )}

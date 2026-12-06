@@ -1,3 +1,4 @@
+import { OFFLINE_MSG } from '../lib/net.ts';
 // Chế độ dùng thử: mọi thứ chạy ngay trong trình duyệt bằng dữ liệu mẫu, lưu vào localStorage.
 // Đóng vai cả mẹ lẫn con trên cùng một máy để thử luồng "Hỏi con".
 import { demoData, demoSearch } from '../../shared/demo.ts';
@@ -25,7 +26,8 @@ interface State {
 }
 
 const KEY = 'ytm-demo-v2';
-const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+/** Giả như gọi máy chủ: mất mạng thì báo lỗi như bản thật, để bản dùng thử cũng thấy được chế độ mất mạng */
+const wait = (ms = 250) => new Promise((r, j) => setTimeout(() => (navigator.onLine === false ? j(new Error(OFFLINE_MSG)) : r(undefined)), ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function demoApi(): Api {
