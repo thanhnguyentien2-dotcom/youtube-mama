@@ -1,6 +1,7 @@
 // Chế độ dùng thử: mọi thứ chạy ngay trong trình duyệt bằng dữ liệu mẫu, lưu vào localStorage.
 // Đóng vai cả mẹ lẫn con trên cùng một máy để thử luồng "Hỏi con".
 import { demoData, demoSearch } from '../../shared/demo.ts';
+import { mixFeed } from '../../shared/feedMix.ts';
 import { scoreVideo } from '../../shared/risk.ts';
 import {
   channelCategories, isShort, notApproved, textSizeOf, viewerOf, channelFitsViewer, kidLocked, KIDS_CATEGORY, SENIOR, DEFAULT_CATEGORIES, DEFAULT_KEYWORDS, DEFAULT_SETTINGS, MAX_CATEGORIES_PER_CHANNEL,
@@ -101,14 +102,14 @@ export function demoApi(): Api {
     },
     signOut: async () => { s.role = 'none'; save(); },
 
-    async homeFeed() {
+    async homeFeed(seed = Math.floor(Math.random() * 2 ** 31)) {
       await wait();
       const ids = new Set(s.trusted.map((t) => t.id));
-      const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE')
-        .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE');
       const me = viewer();
+      const watched = s.role === 'mom' ? s.history.filter((h) => (h.deviceId ?? s.deviceId) === s.deviceId).map((h) => h.video.id) : [];
       return {
-        videos: list.filter((v) => channelFitsViewer(v.categories, me)), viewer: me, categories: s.family.categories, childName: s.family.childName,
+        videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed, watched, limit: 80 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
     },

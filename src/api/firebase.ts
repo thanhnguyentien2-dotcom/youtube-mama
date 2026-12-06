@@ -105,7 +105,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
 
     signOut: () => signOut(auth),
 
-    homeFeed: () => call('homeFeed'),
+    homeFeed: (seed) => call('homeFeed', { seed }),
     search: (q) => call('search', { q }),
     watch: async (videoId) => (await call<{ video: any }>('watch', { videoId })).video,
     ask: async (videoId) => { await call('ask', { videoId }); },
