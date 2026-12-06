@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
+import { friendlyError } from '../lib/net.ts';
 import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
-import { Loading, SearchBox, VideoList } from '../components.tsx';
+import { ErrorBox, Loading, SearchBox, VideoList } from '../components.tsx';
 import { momPrefs } from '../lib/momPrefs.ts';
 
 const cache = new Map<string, SearchResult>();
@@ -14,6 +15,7 @@ export function MomSearch({ q }: { q: string }) {
   const key = (trustedOnly ? 'only:' : 'all:') + q;
   const [res, setRes] = useState<SearchResult | null>(cache.get(key) ?? null);
   const [err, setErr] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!q) return;
@@ -22,9 +24,9 @@ export function MomSearch({ q }: { q: string }) {
     if (cache.has(key)) { setRes(cache.get(key)!); return; }
     setRes(null);
     api.search(q).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
-      .catch((e) => { if (alive) setErr(e.message); });
+      .catch((e) => { if (alive) setErr(friendlyError(e)); });
     return () => { alive = false; };
-  }, [key]);
+  }, [key, retry]);
 
   const hiddenText = res?.hiddenCount ? `Đã ẩn ${res.hiddenCount} video có dấu hiệu lừa đảo hoặc sai lệch.` : '';
 
@@ -40,7 +42,7 @@ export function MomSearch({ q }: { q: string }) {
         {hiddenText && (
           <div class="note">🛡 {hiddenText}</div>
         )}
-        {err ? <div class="empty">{err}<br /><button class="big sec" onClick={goHome}>Về trang chủ</button></div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
+        {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
           res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
           <div class="empty">Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé.
             <br /><button class="big sec" onClick={goHome}>Về trang chủ</button>

@@ -12,6 +12,7 @@ import { MomWatch } from './mom/Watch.tsx';
 import { MomChannel } from './mom/Channel.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
+import { OfflineBar } from './components.tsx';
 import { feedCache, remember } from './lib/ctx.ts';
 import { isKid, momPrefs, setMomPrefs } from './lib/momPrefs.ts';
 import { timeUp, watchedToday } from './lib/screenTime.ts';
@@ -83,6 +84,7 @@ export function App() {
   return (
     <AppCtx.Provider value={{ api, session, setSession }}>
       {screen}
+      {session.role === 'mom' && <OfflineBar />}
       {api.demo && <DemoBar />}
       <Toast />
     </AppCtx.Provider>

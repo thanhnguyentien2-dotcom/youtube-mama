@@ -1,5 +1,6 @@
 // Kết nối thật tới Firebase: Auth, Firestore (chỉ đọc theo thời gian thực), Functions, Messaging.
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
+import { friendlyError, OFFLINE_MSG } from '../lib/net.ts';
 import {
   browserLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, indexedDBLocalPersistence,
   initializeAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, signInWithRedirect,
@@ -39,7 +40,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
     try {
       return (await callable({ action, ...data })).data as T;
     } catch (e: any) {
-      throw new Error(e?.message && !/^internal$/i.test(e.message) ? e.message : 'Có lỗi kết nối, thử lại sau nhé.');
+      throw new Error(e?.message && !/^internal$/i.test(e.message) ? friendlyError(e) : (navigator.onLine === false ? OFFLINE_MSG : 'Có lỗi kết nối, thử lại sau nhé.'));
     }
   };
 

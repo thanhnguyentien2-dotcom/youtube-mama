@@ -364,4 +364,24 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .timeup .moon { font-size: 96px; line-height: 1; }
 .timeup h1 { font-size: 34px; margin: 16px 0 8px; }
 .timeup p { font-size: 21px; line-height: 1.45; max-width: 420px; margin: 8px auto; }
-.refreshing { margin: 4px 0 10px; color: var(--muted, #666); font-size: .95em; }
+.refreshing { position: fixed; z-index: 26; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); margin: 0; padding: 8px 16px; border-radius: 999px; background: var(--card); color: var(--ink); font-size: 16px; font-weight: 600; box-shadow: 0 2px 12px rgba(0,0,0,.2); white-space: nowrap; }
+
+/* ===== Dễ dùng hơn cho ông bà: chờ tải, lỗi mạng, thanh chủ đề ===== */
+/* Khung xám giữ chỗ trong lúc tải */
+.skel { pointer-events: none; }
+.skel .th, .sk-line { background: var(--soft); animation: skel 1.4s ease-in-out infinite; }
+.sk-line { height: 22px; border-radius: 8px; margin: 12px 2px 0; }
+.sk-line.short { width: 55%; height: 18px; margin-top: 10px; }
+@keyframes skel { 50% { opacity: .55; } }
+/* Báo lỗi: chữ to, nút Thử lại to */
+.errbox { margin: 18px 0; padding: 20px 18px; border-radius: 16px; background: var(--soft); border: 2px solid var(--line); text-align: center; }
+.errbox p { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.45; }
+.errbox .acts { margin-bottom: 0; }
+/* Băng báo mất mạng */
+.offline { position: fixed; left: 0; right: 0; top: 0; z-index: 35; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: #ffc93c; color: #3d2a00; font-weight: 700; font-size: 18px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+/* Thanh chủ đề cuộn ngang: mờ dần ở mép phải để biết còn chủ đề phía sau */
+.chips.sticky { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); scroll-padding-inline: 16px; }
+.chips.sticky .chip:last-child { margin-right: 28px; }
+/* Bấm vào video: thấy phản hồi ngay */
+.card:focus-visible .th { outline: 4px solid #ffb300; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .skel .th, .sk-line { animation: none; } }

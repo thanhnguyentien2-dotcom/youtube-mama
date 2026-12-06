@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { friendlyError, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { feedCache, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { Loading, SearchBox, VideoList } from '../components.tsx';
+import { ErrorBox, SearchBox, SkeletonList, VideoList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
@@ -24,7 +25,7 @@ export function MomHome() {
     setErr(''); setBusy(true);
     api.homeFeed()
       .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
-      .catch((e) => setErr(e.message))
+      .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
   };
   useEffect(() => {
@@ -32,7 +33,9 @@ export function MomHome() {
     load();
     const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(); };
     document.addEventListener('visibilitychange', onShow);
-    return () => document.removeEventListener('visibilitychange', onShow);
+    // Có mạng lại: tự tải, mẹ không phải bấm gì
+    const off = onReconnect(load);
+    return () => { document.removeEventListener('visibilitychange', onShow); off(); };
   }, []);
 
   const videos = feed?.videos ?? [];
@@ -41,6 +44,13 @@ export function MomHome() {
   const current = cats.includes(cat) ? cat : ALL;
   const pick = (c: string) => { lastCat = c; setCat(c); window.scrollTo({ top: 0 }); };
   const shown = videos.filter((v) => current === ALL || v.categories?.includes(current));
+  // Chủ đề đang chọn luôn nằm trong tầm nhìn của thanh chủ đề
+  const chipsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = chipsRef.current;
+    const el = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (nav && el) nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
+  }, [current, cats.length]);
 
   return (
     <div class="mom">
@@ -50,7 +60,7 @@ export function MomHome() {
         {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý của con</button>}
       </header>
       {cats.length > 2 && (
-        <nav class="chips sticky" aria-label="Chủ đề">
+        <nav class="chips sticky" aria-label="Chủ đề" ref={chipsRef}>
           {cats.map((c) => <button key={c} class="chip" aria-pressed={c === current} onClick={() => pick(c)}>{c}</button>)}
         </nav>
       )}
@@ -63,8 +73,8 @@ export function MomHome() {
         )}
         {busy && feed && <p class="refreshing" role="status"><span class="spinner" /> Đang cập nhật video mới…</p>}
         {err && !feed ? (
-          <div class="empty">{err}<br /><button class="big sec" onClick={load}>Thử lại</button></div>
-        ) : !feed ? <Loading /> : (
+          <ErrorBox text={err} onRetry={busy ? undefined : load} />
+        ) : !feed ? <SkeletonList /> : (
           <>
             <VideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
             <div class="more">
