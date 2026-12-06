@@ -24,14 +24,14 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
   const host = useRef<HTMLDivElement>(null);
   const plyrRef = useRef<any>(null);
   const [phase, setPhase] = useState<Phase>('loading');
-  /** Dùng khung phát gốc của YouTube: khi không tải được Plyr, hoặc iPhone không cho bật tiếng từ ngoài khung */
-  const [native, setNative] = useState<null | { start: number; tapHint: boolean }>(null);
+  /** Không tải được Plyr: dùng khung phát gốc của YouTube */
+  const [native, setNative] = useState(false);
 
   useEffect(() => {
     let plyr: any;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let alive = true;
-    setNative(null); setPhase('loading');
+    setNative(false); setPhase('loading');
     // iPhone chỉ cho tự phát khi tắt tiếng: phát không tiếng ngay, khỏi chờ thử có tiếng
     const startMuted = isIOS();
     import('plyr').then(({ default: Plyr }) => {
@@ -78,10 +78,10 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
         });
       });
       plyr.on('ended', () => alive && ended.current?.());
-      plyr.on('error', () => alive && setNative({ start: 0, tapHint: false }));
+      plyr.on('error', () => alive && setNative(true));
       // Mạng chặn script YouTube: sau 12 giây chưa sẵn sàng thì dùng khung phát thường
-      timers.push(setTimeout(() => { if (alive && !ready) setNative({ start: 0, tapHint: false }); }, 12_000));
-    }).catch(() => alive && setNative({ start: 0, tapHint: false }));
+      timers.push(setTimeout(() => { if (alive && !ready) setNative(true); }, 12_000));
+    }).catch(() => alive && setNative(true));
     return () => { alive = false; timers.forEach(clearTimeout); plyrRef.current = null; try { plyr?.destroy(); } catch { /* */ } };
   }, [id]);
 
@@ -93,26 +93,21 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
     p.volume = 1;
     try { p.play(); } catch { /* */ }
     setPhase('playing');
-    // iPhone không cho bật tiếng từ ngoài khung YouTube (video bị dừng hoặc vẫn tắt tiếng):
-    // chuyển sang khung phát gốc của YouTube, đúng chỗ đang xem; chạm nút ▶ của YouTube là có tiếng
+    // Bật tiếng mà video bị dừng (iPhone): hiện lại nút to "Chạm để xem", vẫn giữ nút điều khiển tiếng Việt
     setTimeout(() => {
       if (plyrRef.current !== p) return;
-      const state = p.embed?.getPlayerState?.();
-      if (![1, 3].includes(state) || p.embed?.isMuted?.()) {
-        setNative({ start: Math.floor(p.currentTime || 0), tapHint: true });
-      }
+      if (![1, 3].includes(p.embed?.getPlayerState?.())) setPhase('tap');
     }, 1200);
   };
 
   if (native) {
-    const q = `autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&hl=vi${native.start ? `&start=${native.start}` : ''}`;
+    const q = `autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&hl=vi`;
     return (
       <>
         <div class="player">
           <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${q}`}
             title={title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowFullScreen />
         </div>
-        {native.tapHint && <p class="player-hint">Chạm vào nút ▶ trên video để xem có tiếng.</p>}
       </>
     );
   }

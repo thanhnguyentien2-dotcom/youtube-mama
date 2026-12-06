@@ -307,7 +307,6 @@ body:has(.admin) .demobar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 /* Ảnh video trong lúc tải trình phát: không để màn đen */
 .player-poster { position: absolute; inset: 0; z-index: 4; background: #000 center / cover no-repeat; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .player-poster .spin { width: 56px; height: 56px; border-radius: 50%; border: 6px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin 1s linear infinite; }
-.player-hint { margin: 10px 0 0; font-size: 19px; font-weight: 600; text-align: center; }
 
 /* Cỡ chữ con chọn cho máy của mẹ (Vừa / To / Rất to) */
 .mom { zoom: var(--mom-zoom, 1); }
