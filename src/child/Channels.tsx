@@ -26,13 +26,13 @@ export function Channels() {
   return (
     <>
       <h2>Thêm kênh tin cậy</h2>
-      <p class="muted">Video mới của các kênh này hiện ở trang chủ của mẹ, kèm dấu tích xanh. Một kênh có thể thuộc nhiều chủ đề.</p>
+      <p class="muted">Video mới của các kênh này hiện ở trang chủ người xem, kèm dấu tích xanh. Gắn chủ đề “Thiếu nhi” để kênh hiện trên máy của bé.</p>
       <ChannelPicker suggestions={CHANNEL_SUGGESTIONS}>
         {(p, reset) => <AddChannel key={p.channel.id} p={p} cats={cats} existing={list.find((t) => t.id === p.channel.id)} done={reset} />}
       </ChannelPicker>
 
       <h2>Kênh đang tin cậy ({list.length})</h2>
-      {trusted && !list.length && <div class="aempty">Chưa có kênh nào. Trang chủ của mẹ sẽ trống cho tới khi con thêm kênh.</div>}
+      {trusted && !list.length && <div class="aempty">Chưa có kênh nào. Trang chủ của người xem sẽ trống cho tới khi bạn thêm kênh. Mở “Gợi ý kênh nên tìm” ở trên để bắt đầu nhanh.</div>}
       {filters.length > 2 && (
         <div class="achips" role="group" aria-label="Lọc theo chủ đề">
           {filters.map((c) => (
@@ -46,12 +46,12 @@ export function Channels() {
         {shown.map((t) => (
           <li key={t.id}>
             <div class="crow">
-              {t.thumb ? <img class="avatar" src={t.thumb} alt="" /> : <span class="avatar ph">▶</span>}
+              {t.thumb ? <img class="avatar" src={t.thumb} alt="" /> : <span class="avatar ph" aria-hidden="true">▶</span>}
               <div class="cinfo">
                 <div class="t">{t.title}</div>
                 <div class="muted">{t.handle}</div>
               </div>
-              <button class="btn small" aria-expanded={editing === t.id} onClick={() => setEditing(editing === t.id ? null : t.id)}>
+              <button class="btn small" aria-expanded={editing === t.id} aria-label={editing === t.id ? 'Xong' : `Sửa ${t.title}`} onClick={() => setEditing(editing === t.id ? null : t.id)}>
                 {editing === t.id ? 'Xong' : 'Sửa'}
               </button>
             </div>

@@ -16,7 +16,7 @@ export function Blocked() {
   return (
     <>
       <h2>Kênh bị chặn ({blocked?.length ?? 0})</h2>
-      <p class="muted">Video của kênh bị chặn sẽ bị ẩn hẳn với mẹ. Khi con chặn, kênh cũng được báo vào danh sách chung: kênh bị từ 3 gia đình trở lên chặn sẽ bị ẩn với mọi nhà.</p>
+      <p class="muted">Video của kênh bị chặn sẽ bị ẩn hẳn trên mọi máy người xem. Khi con chặn, kênh cũng được báo vào danh sách chung: kênh bị từ 3 gia đình trở lên chặn sẽ bị ẩn với mọi nhà.</p>
       <ChannelPicker>
         {(p, reset) => (<>
           {trusted?.some((t) => t.id === p.channel.id) && <p class="aerr">Kênh này đang trong danh sách tin cậy. Chặn sẽ bỏ kênh khỏi trang chủ của mẹ.</p>}
@@ -28,9 +28,9 @@ export function Blocked() {
       <ul class="alist">
         {blocked?.map((b) => (
           <li key={b.id}>
-            {b.thumb ? <img class="avatar" src={b.thumb} alt="" /> : <span class="avatar ph">⛔</span>}
+            {b.thumb ? <img class="avatar" src={b.thumb} alt="" /> : <span class="avatar ph" aria-hidden="true">⛔</span>}
             <div><div class="t">{b.title}</div><div class="muted">{b.handle}</div></div>
-            <button class="btn small" onClick={() => confirm(`Bỏ chặn “${b.title}”?`) && api.unblock(b.id)}>Bỏ chặn</button>
+            <button class="btn small" aria-label={`Bỏ chặn ${b.title}`} onClick={() => confirm(`Bỏ chặn “${b.title}”?`) && api.unblock(b.id)}>Bỏ chặn</button>
           </li>
         ))}
       </ul>
@@ -43,7 +43,7 @@ export function Blocked() {
         ))}
       </div>
       <form class="ainline" onSubmit={(e) => { e.preventDefault(); if (kw.trim()) { saveKw([...keywords, kw]); setKw(''); } }}>
-        <input placeholder="Thêm cụm từ, ví dụ: bí quyết trường thọ" value={kw} onInput={(e) => setKw((e.target as HTMLInputElement).value)} />
+        <input aria-label="Cụm từ đáng ngờ mới" placeholder="Thêm cụm từ, ví dụ: bí quyết trường thọ" value={kw} onInput={(e) => setKw((e.target as HTMLInputElement).value)} />
         <button class="btn pri">Thêm</button>
       </form>
       <button class="btn small" onClick={() => confirm('Khôi phục danh sách cụm từ mặc định?') && saveKw(DEFAULT_KEYWORDS)}>Khôi phục mặc định</button>

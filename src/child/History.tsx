@@ -17,7 +17,7 @@ export function History() {
     return d ? `${viewerOf(d.profile).mode === 'kid' ? '🧒 ' : ''}${d.name} · ` : '';
   };
   const [onlyWarn, setOnlyWarn] = useState(false);
-  if (!items) return <p class="muted">Đang tải…</p>;
+  if (!items) return <p class="muted" aria-busy="true"><span class="spinner" /> Đang tải…</p>;
   const list = onlyWarn ? items.filter((h) => h.video.risk.level === 'WARN') : items;
   const warnCount = items.filter((h) => h.video.risk.level === 'WARN').length;
   return (
@@ -26,7 +26,7 @@ export function History() {
         <h2>Đã xem</h2>
         <label class="check"><input type="checkbox" checked={onlyWarn} onChange={(e) => setOnlyWarn((e.target as HTMLInputElement).checked)} /> Chỉ video bị cảnh báo ({warnCount})</label>
       </div>
-      {!list.length && <div class="aempty">Chưa có video nào.</div>}
+      {!list.length && <div class="aempty">{onlyWarn ? 'Không có video nào bị cảnh báo.' : 'Chưa có video nào. Khi người xem mở video, video sẽ hiện ở đây kèm giờ xem.'}</div>}
       <ul class="alist">
         {list.map((h) => (
           <li key={h.id} class={h.video.risk.level === 'WARN' ? 'flag' : ''}>
