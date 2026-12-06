@@ -113,7 +113,11 @@ export function MomWatch({ id }: { id: string }) {
                 <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
               </section>
             )}
-            {!kid && v.risk.level === 'WARN' && <div class="actbar"><SpeakButton text={riskSpeech(v)} label="🔊 Nghe" /></div>}
+            {/* Nút to, luôn ở cuối màn hình: đóng video về trang chủ (app cũng tự lên bản mới lúc này nếu có) */}
+            <div class="actbar">
+              <button class="big pri" onClick={goHome}>✕ Đóng video</button>
+              {!kid && v.risk.level === 'WARN' && <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />}
+            </div>
           </>
         )}
       </main>
