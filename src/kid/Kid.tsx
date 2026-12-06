@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { friendlyError } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { feedCache, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
@@ -15,7 +16,7 @@ export function KidHome() {
     setErr('');
     api.homeFeed()
       .then((f) => { setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer }); feedCache.feed = f; feedCache.at = Date.now(); remember(f.videos); setFeed(f); })
-      .catch((e) => setErr(e.message));
+      .catch((e) => setErr(friendlyError(e)));
   };
   useEffect(() => {
     // Mỗi lần về trang chủ đều tải lại danh sách

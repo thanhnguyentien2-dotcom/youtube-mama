@@ -7,6 +7,7 @@ import { navigate } from './lib/router.ts';
 import { remember } from './lib/ctx.ts';
 import { isIOS, isStandalone } from './lib/device.ts';
 import { toast } from './lib/toast.ts';
+import { online } from './lib/net.ts';
 
 export function SpeakButton({ text, class: cls = 'big sec', label = '🔊 Đọc cho mẹ nghe' }: { text: string; class?: string; label?: string }) {
   const [on, setOn] = useState(false);
@@ -93,6 +94,37 @@ export function SearchBox({ initial = '', onBack }: { initial?: string; onBack?:
       <button type="submit">Tìm</button>
     </form>
   );
+}
+
+/** Khung xám giữ chỗ trong lúc tải: mẹ thấy ngay chỗ video sẽ hiện, không phải nhìn màn hình trống. */
+export function SkeletonList({ n = 3 }: { n?: number }) {
+  return (
+    <div class="grid" aria-busy="true" aria-label="Đang tải video">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} class="card skel" aria-hidden="true"><div class="th" /><div class="sk-line" /><div class="sk-line short" /></div>
+      ))}
+    </div>
+  );
+}
+
+/** Báo lỗi dễ hiểu kèm nút Thử lại to. */
+export function ErrorBox({ text, onRetry, onHome }: { text: string; onRetry?: () => void; onHome?: () => void }) {
+  return (
+    <div class="errbox" role="alert">
+      <p>{text}</p>
+      <div class="acts">
+        {onRetry && <button class="big pri" onClick={onRetry}>↻ Thử lại</button>}
+        {onHome && <button class="big sec" onClick={onHome}>Về trang chủ</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Băng vàng báo mất mạng (máy của ông bà, bé). */
+export function OfflineBar() {
+  const on = online.use();
+  if (on) return null;
+  return <div class="offline" role="status"><span aria-hidden="true">📶</span> Máy đang mất mạng. Có mạng lại app sẽ tự tải.</div>;
 }
 
 export function Loading({ text = 'Đang tải…' }: { text?: string }) {

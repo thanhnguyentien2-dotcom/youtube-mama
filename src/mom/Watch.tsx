@@ -2,17 +2,22 @@ import { useEffect, useState } from 'preact/hooks';
 import type { VideoItem } from '../../shared/types.ts';
 import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
-import { ChannelLine, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
+import { ChannelLine, ErrorBox, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
 import { Player } from './Player.tsx';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { startCounting } from '../lib/screenTime.ts';
 import { TimeLeft } from '../kid/Kid.tsx';
+import { onReconnect } from '../lib/net.ts';
+import { toast } from '../lib/toast.ts';
 
 export function MomWatch({ id }: { id: string }) {
   const { api, session } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
   /** Máy chủ đã trả lời cho video này (chấm điểm mới nhất, đúng chế độ con đang bật) */
   const [fresh, setFresh] = useState(false);
+  /** Không mở được vì mạng (khác với video bị xoá): cho mẹ bấm Thử lại */
+  const [netErr, setNetErr] = useState(false);
+  const [retry, setRetry] = useState(0);
   const prefs = momPrefs.use();
   // Máy của bé: chỉ video bố mẹ chọn cho bé
   const kid = session.role === 'mom' && isKid(prefs);
@@ -20,7 +25,7 @@ export function MomWatch({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
-    setV(videoCache.get(id)); setFresh(false);
+    setV(videoCache.get(id)); setFresh(false); setNetErr(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
     api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
       .catch(() => {
@@ -28,11 +33,18 @@ export function MomWatch({ id }: { id: string }) {
         const cached = videoCache.get(id);
         // Không hỏi được máy chủ: chỉ cho xem tiếp video của kênh con đã duyệt
         // Máy của bé: không hỏi được máy chủ thì không mở
-        if (!cached || kid || (trustedOnly && cached.risk.level !== 'TRUSTED')) setV(null);
+        if (!cached || kid || (trustedOnly && cached.risk.level !== 'TRUSTED')) { setV(null); setNetErr(true); }
         else setFresh(true); // mất mạng, chế độ thường: vẫn xem như trước
       });
     return () => { alive = false; };
-  }, [id, trustedOnly, kid]); // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
+  }, [id, trustedOnly, kid, retry]);
+  // Có mạng lại khi đang báo lỗi mạng: tự mở lại
+  useEffect(() => (netErr ? onReconnect(() => setRetry((r) => r + 1)) : undefined), [netErr]);
+  // Hết video: cuộn xuống phần "Xem tiếp" để chọn video khác
+  const onEnded = () => {
+    const next = document.querySelector('.next');
+    if (next) { next.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Hết video. Chọn video xem tiếp ở dưới nhé.'); }
+  }; // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
   // Máy của bé: "đã duyệt" là cho cả nhà, chưa chắc cho bé, nên luôn chờ máy chủ xác nhận
   const canPlay = !!v && (fresh || (!kid && v.risk.level === 'TRUSTED'));
@@ -49,7 +61,9 @@ export function MomWatch({ id }: { id: string }) {
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap wt">
-        {v === undefined ? <Loading /> : v === null ? (
+        {v === undefined ? <Loading /> : v === null && netErr ? (
+          <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
+        ) : v === null ? (
           <>
             <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
             <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
@@ -79,7 +93,7 @@ export function MomWatch({ id }: { id: string }) {
           <>
             {api.demo || v.id.startsWith('demo') ? (
               <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : canPlay ? <Player id={v.id} title={v.title} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
+            ) : canPlay ? <Player id={v.id} title={v.title} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
             {kid && <TimeLeft />}
             <h2 class="wtitle">{v.title}</h2>
             <ChannelLine v={v} link />

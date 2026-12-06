@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { friendlyError } from '../lib/net.ts';
 import type { ChannelPage } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
-import { ApprovedMark, Loading, VideoList, WithMark } from '../components.tsx';
+import { ApprovedMark, ErrorBox, SkeletonList, VideoList, WithMark } from '../components.tsx';
 
 /** Chỉ nhớ trang của kênh con đã duyệt; kênh khác luôn hỏi lại máy chủ (con có thể vừa đổi chế độ). */
 const cache = new Map<string, ChannelPage>();
@@ -16,14 +17,15 @@ export function MomChannel({ id }: { id: string }) {
   const kid = session.role === 'mom' && isKid(prefs);
   const [page, setPage] = useState<ChannelPage | null>(kid ? null : cache.get(id) ?? null);
   const [err, setErr] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     setErr('');
     // Máy của bé: luôn hỏi máy chủ (quyền xem phụ thuộc chế độ, không dùng trang đã nhớ)
     if (!kid && cache.has(id)) { setPage(cache.get(id)!); return; }
     setPage(null);
-    api.channelPage(id).then((p) => { if (p.trusted && !p.locked && !kid) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(e.message));
-  }, [id, kid]);
+    api.channelPage(id).then((p) => { if (p.trusted && !p.locked && !kid) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(friendlyError(e)));
+  }, [id, kid, retry]);
 
   const ch = page?.channel;
   return (
@@ -32,7 +34,7 @@ export function MomChannel({ id }: { id: string }) {
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap">
-        {err ? <div class="empty">{err}</div> : !page || !ch ? <Loading /> : (
+        {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !page || !ch ? <SkeletonList n={2} /> : (
           <>
             <div class="chead">
               {ch.thumb ? <img class="chavatar" src={ch.thumb} alt="" /> : <span class="chavatar ph" aria-hidden="true">▶</span>}

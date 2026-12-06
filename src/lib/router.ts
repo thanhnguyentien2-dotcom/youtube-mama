@@ -12,7 +12,14 @@ function parse(): Route {
 export function useRoute(): Route {
   const [r, setR] = useState(parse);
   useEffect(() => {
-    const f = () => { setR(parse()); window.scrollTo(0, 0); };
+    const f = () => {
+      const r = parse();
+      setR(r);
+      // Quay về trang chủ: trở lại đúng chỗ đang xem dở trong danh sách, không bắt kéo lại từ đầu
+      const y = isHome(r.path) ? homeScroll : 0;
+      window.scrollTo(0, 0);
+      if (y) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+    };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -26,15 +33,19 @@ export function useRoute(): Route {
  */
 const depth = (): number => (typeof history.state?.d === 'number' ? history.state.d : 0);
 const isHome = (to: string) => to === '/' || to === '';
+/** Vị trí cuộn của trang chủ lúc mở video, để quay lại đúng chỗ. */
+let homeScroll = 0;
+const rememberHomeScroll = () => { if (isHome(parse().path)) homeScroll = window.scrollY; };
 
 export function navigate(to: string) {
   if (isHome(to)) { goHome(); return; }
+  rememberHomeScroll();
   // Nhớ trang nằm dưới (trang chủ hay trang quản lý) để biết lùi lại có về đúng trang chủ không
   if (depth() > 0) history.replaceState({ d: 1, base: history.state.base }, '', '#' + to);
   else history.pushState({ d: 1, base: parse().path }, '', '#' + to);
   dispatchEvent(new HashChangeEvent('hashchange'));
 }
-export const replace = (to: string) => { history.replaceState({ d: isHome(to) ? 0 : depth() }, '', '#' + to); dispatchEvent(new HashChangeEvent('hashchange')); };
+export const replace = (to: string) => { if (!isHome(to)) rememberHomeScroll(); history.replaceState({ d: isHome(to) ? 0 : depth() }, '', '#' + to); dispatchEvent(new HashChangeEvent('hashchange')); };
 
 /** Về thẳng trang chủ (trang chủ tự tải lại danh sách mỗi lần mở). */
 export function goHome() {

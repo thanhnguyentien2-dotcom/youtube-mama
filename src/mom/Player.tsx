@@ -9,7 +9,9 @@ const I18N = {
   settings: 'Cài đặt', speed: 'Tốc độ', normal: 'Bình thường', quality: 'Chất lượng', loop: 'Lặp lại',
 };
 
-export function Player({ id, title }: { id: string; title: string }) {
+export function Player({ id, title, onEnded }: { id: string; title: string; onEnded?: () => void }) {
+  const ended = useRef(onEnded);
+  ended.current = onEnded;
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -37,6 +39,7 @@ export function Player({ id, title }: { id: string; title: string }) {
       });
       let ready = false;
       plyr.on('ready', () => { ready = true; });
+      plyr.on('ended', () => alive && ended.current?.());
       plyr.on('error', () => alive && setFailed(true));
       // Mạng chặn script YouTube: sau 12 giây chưa sẵn sàng thì dùng khung phát thường
       timer = setTimeout(() => { if (alive && !ready) setFailed(true); }, 12_000);
