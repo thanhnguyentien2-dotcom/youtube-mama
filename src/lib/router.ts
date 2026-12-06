@@ -47,6 +47,20 @@ export function navigate(to: string) {
 }
 export const replace = (to: string) => { if (!isHome(to)) rememberHomeScroll(); history.replaceState({ d: isHome(to) ? 0 : depth() }, '', '#' + to); dispatchEvent(new HashChangeEvent('hashchange')); };
 
+/**
+ * Mở app thẳng vào một trang con (bấm link video, thông báo...) thì chưa có trang chủ phía sau,
+ * bấm Back của điện thoại sẽ thoát app. Chèn trang chủ vào dưới để Back về trang chủ.
+ * Trang quản lý của con (/con...) giữ nguyên như cũ.
+ */
+function ensureHomeBelow() {
+  const path = parse().path;
+  if (isHome(path) || path.startsWith('/con') || depth() > 0) return;
+  const here = location.hash;
+  history.replaceState({ d: 0 }, '', '#/');
+  history.pushState({ d: 1, base: '/' }, '', here);
+}
+if (typeof window !== 'undefined') ensureHomeBelow();
+
 /** Về thẳng trang chủ (trang chủ tự tải lại danh sách mỗi lần mở). */
 export function goHome() {
   if (depth() > 0 && history.state?.base === '/') history.back();

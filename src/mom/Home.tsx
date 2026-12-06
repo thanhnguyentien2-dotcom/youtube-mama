@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { friendlyError, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
-import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
+import { FEED_PAGE, RESHUFFLE_AFTER_MS, feedCache, feedSeed, remember, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { ErrorBox, SearchBox, SkeletonList, VideoList } from '../components.tsx';
+import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs, setMomPrefs } from '../lib/momPrefs.ts';
@@ -42,7 +42,7 @@ export function MomHome() {
   // Chỉ hiện chủ đề đang có video, để mẹ không bấm vào chủ đề trống
   const cats = [ALL, ...(feed?.categories ?? []).filter((c) => videos.some((v) => v.categories?.includes(c)))];
   const current = cats.includes(cat) ? cat : ALL;
-  const pick = (c: string) => { lastCat = c; setCat(c); window.scrollTo({ top: 0 }); };
+  const pick = (c: string) => { lastCat = c; feedCache.shown = FEED_PAGE; setCat(c); window.scrollTo({ top: 0 }); };
   const shown = videos.filter((v) => current === ALL || v.categories?.includes(current));
   // Chủ đề đang chọn luôn nằm trong tầm nhìn của thanh chủ đề
   const chipsRef = useRef<HTMLElement>(null);
@@ -76,11 +76,8 @@ export function MomHome() {
           <ErrorBox text={err} onRetry={busy ? undefined : () => load()} />
         ) : !feed ? <SkeletonList /> : (
           <>
-            <VideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
-            <div class="more">
-              {err && <p class="note" role="alert">{err}</p>}
-              <button class="big sec" disabled={busy} onClick={() => { load(true); window.scrollTo({ top: 0 }); }}>{busy ? 'Đang tải…' : '↻ Tải video mới'}</button>
-            </div>
+            {err && <p class="note" role="alert">{err}</p>}
+            <PagedVideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
           </>
         )}
       </main>
