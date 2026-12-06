@@ -35,8 +35,8 @@ export interface Api {
   signOut(): Promise<void>;
 
   // Màn hình của mẹ
-  /** seed: đổi mỗi lần mở app để danh sách được xáo khác đi; giữ nguyên thì thứ tự giữ nguyên */
-  homeFeed(seed?: number): Promise<Feed>;
+  /** round: đổi mỗi lần mở app để danh sách được xáo khác đi (recent: video vừa đứng đầu lần trước); giữ nguyên thì thứ tự giữ nguyên */
+  homeFeed(round?: { seed: number; recent?: string[] }): Promise<Feed>;
   search(q: string): Promise<SearchResult>;
   watch(videoId: string): Promise<VideoItem | null>;
   channelPage(channelId: string): Promise<ChannelPage>;

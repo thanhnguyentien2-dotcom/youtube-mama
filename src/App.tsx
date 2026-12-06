@@ -13,7 +13,7 @@ import { MomChannel } from './mom/Channel.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
 import { OfflineBar } from './components.tsx';
-import { RESHUFFLE_AFTER_MS, feedCache, feedSeed, gotFeed, bindFeedOwner } from './lib/ctx.ts';
+import { feedCache, feedRound, gotFeed, bindFeedOwner } from './lib/ctx.ts';
 import { isKid, momPrefs } from './lib/momPrefs.ts';
 import { timeUp, watchedToday } from './lib/screenTime.ts';
 import { KidHome, TimeUp } from './kid/Kid.tsx';
@@ -49,7 +49,7 @@ export function App() {
       const atHome = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === '';
       const showingTimeUp = isKid() && timeUp(momPrefs.get().viewer.minutesPerDay);
       if ((atHome && !showingTimeUp) || Date.now() - feedCache.at < 60_000) return;
-      api.homeFeed(feedSeed(Date.now() - feedCache.at > RESHUFFLE_AFTER_MS)).then((f) => {
+      api.homeFeed(feedRound()).then((f) => {
         gotFeed(f);
       }).catch(() => { /* lỗi mạng: dùng cài đặt đã nhớ */ });
     };

@@ -104,14 +104,14 @@ export function demoApi(): Api {
     },
     signOut: async () => { s.role = 'none'; save(); },
 
-    async homeFeed(seed = Math.floor(Math.random() * 2 ** 31)) {
+    async homeFeed(round = { seed: Math.floor(Math.random() * 2 ** 31), recent: [] as string[] }) {
       await wait();
       const ids = new Set(s.trusted.map((t) => t.id));
       const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE');
       const me = viewer();
       const watched = s.role === 'mom' ? s.history.filter((h) => (h.deviceId ?? s.deviceId) === s.deviceId).map((h) => h.video.id) : [];
       return {
-        videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed, watched, limit: 150 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
+        videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed: round.seed, recent: round.recent, watched, limit: 150 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
     },

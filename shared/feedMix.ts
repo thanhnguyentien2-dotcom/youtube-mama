@@ -1,7 +1,7 @@
 // Xáo trộn trang chủ cho giống app YouTube: mỗi lần mở app một thứ tự khác,
 // nhưng vẫn chỉ gồm video từ các kênh đã chọn (việc lọc làm trước khi gọi hàm này).
 //  - Video mới được ưu tiên hơn video cũ, nhưng video cũ vẫn có cơ hội lên đầu.
-//  - Video máy này đã xem bị đẩy xuống dưới.
+//  - Video máy này đã xem, và video vừa đứng đầu ở lần mở trước, bị đẩy xuống dưới.
 //  - Không để một kênh chiếm nhiều ô liền nhau.
 //  - Cùng một "hạt giống" (seed) thì ra cùng thứ tự: mẹ xem xong video, quay lại trang chủ vẫn thấy danh sách quen.
 
@@ -12,6 +12,8 @@ export interface MixOptions {
   seed: number;
   /** id các video máy này đã xem */
   watched?: Iterable<string>;
+  /** id các video vừa đứng đầu danh sách ở mấy lần mở app trước: đẩy xuống để lần này thấy video khác */
+  recent?: Iterable<string>;
   now?: number;
   limit?: number;
 }
@@ -23,6 +25,8 @@ const HALF_LIFE_DAYS = 5;
 const BASE_WEIGHT = 0.2;
 /** Video đã xem chỉ còn chừng này phần cơ hội lên đầu */
 const WATCHED_FACTOR = 0.1;
+/** Video vừa đứng đầu ở lần mở trước chỉ còn chừng này phần cơ hội lên đầu lần này */
+const RECENT_FACTOR = 0.2;
 
 /** Bộ sinh số ngẫu nhiên nhỏ gọn có seed (mulberry32), cho kết quả giống nhau trên máy chủ và trình duyệt */
 export function rng(seed: number): () => number {
@@ -48,12 +52,14 @@ export const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 export function mixFeed<T extends Mixable>(items: T[], opts: MixOptions): T[] {
   const now = opts.now ?? Date.now();
   const watched = new Set(opts.watched ?? []);
+  const recent = new Set(opts.recent ?? []);
   // Bốc ngẫu nhiên có trọng số (Efraimidis–Spirakis): khóa = u^(1/w), khóa lớn đứng trước.
   // Số u gắn với id video nên khi một video vừa được xem thì chỉ video đó tụt xuống, các video khác giữ nguyên thứ tự.
   const keyed = items.map((v) => {
     const age = Math.max(0, (now - (Date.parse(v.publishedAt) || 0)) / DAY);
     let w = BASE_WEIGHT + Math.pow(0.5, age / HALF_LIFE_DAYS);
     if (watched.has(v.id)) w *= WATCHED_FACTOR;
+    if (recent.has(v.id)) w *= RECENT_FACTOR;
     const u = Math.max(hash(v.id, opts.seed), 1e-12);
     return { v, key: Math.log(u) / w };
   });

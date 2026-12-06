@@ -2,7 +2,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import type { Api, Feed, Session, Unsub } from '../api/types.ts';
 import type { VideoItem } from '../../shared/types.ts';
-import { newSeed } from '../../shared/feedMix.ts';
+import { NEW_OPEN_AFTER_HIDDEN_MS, mixSaved, recordTop, startRound, type Round } from './feedRound.ts';
 import { clearSavedFeed, loadFeed, saveFeed } from './offline.ts';
 import { momPrefs, setMomPrefs } from './momPrefs.ts';
 
@@ -26,17 +26,39 @@ export const feedCache: { feed: Feed | null; at: number; shown: number } = { fee
 export const FEED_PAGE = 20;
 feedCache.shown = FEED_PAGE;
 
-/** Để app một lúc rồi mở lại thì coi như lần mở mới: xáo lại trang chủ. */
-export const RESHUFFLE_AFTER_MS = 10 * 60_000;
-let seed = newSeed();
 /**
- * Thứ tự xáo trang chủ của lần mở app này (máy chủ xáo theo số này).
- * Xem video xong quay lại thì giữ nguyên để danh sách không nhảy lung tung;
- * mở lại app sau một lúc, hoặc bấm "Tải video mới", thì đổi số để xáo lại.
+ * Lượt xáo trang chủ hiện tại (máy chủ xáo theo seed của lượt).
+ * Mỗi lần mở app là một lượt mới, nên mỗi lần mở thấy danh sách khác (như app YouTube).
+ * Xem video xong quay lại trang chủ thì vẫn cùng lượt, danh sách không nhảy lung tung.
  */
-export function feedSeed(reshuffle = false): number {
-  if (reshuffle) { seed = newSeed(); feedCache.shown = FEED_PAGE; }
-  return seed;
+let round: Round = startRound();
+let hiddenAt = 0;
+let reopened = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > NEW_OPEN_AFTER_HIDDEN_MS) reopened = true;
+  });
+}
+
+/** Bắt đầu lượt mới và xáo lại ngay danh sách đang có, để thấy thứ tự mới liền (kể cả khi mất mạng). */
+export function newRound(): void {
+  round = startRound();
+  feedCache.shown = FEED_PAGE;
+  if (feedCache.feed) feedCache.feed = { ...feedCache.feed, videos: mixSaved(feedCache.feed.videos, round) };
+}
+
+/** Gọi khi trang chủ hiện ra: nếu vừa quay lại app sau một lúc thì coi như mở app lần mới. */
+export function newRoundIfReopened(): boolean {
+  if (!reopened) return false;
+  reopened = false;
+  newRound();
+  return true;
+}
+
+/** Tham số gửi máy chủ để xáo trang chủ theo lượt hiện tại */
+export function feedRound(): { seed: number; recent: string[] } {
+  return { seed: round.seed, recent: round.recent };
 }
 
 /** Trang chủ đã lưu trên máy thuộc về ai (gia đình + vai trò): đổi máy sang gia đình khác thì không dùng lại */
@@ -45,7 +67,7 @@ const ownerOf = (s: Session) => (s.role === 'none' || !s.familyId ? '' : `${s.fa
 
 /**
  * Gọi khi biết đã đăng nhập: lấy trang chủ đã lưu trên máy ra hiện ngay (mất mạng vẫn có video để chọn).
- * Mở lại app trong vòng 10 phút thì giữ nguyên thứ tự xáo như lần trước.
+ * Thứ tự được xáo lại theo lượt mới của lần mở này.
  */
 export function bindFeedOwner(s: Session): void {
   const next = ownerOf(s);
@@ -56,9 +78,9 @@ export function bindFeedOwner(s: Session): void {
   if (feedCache.feed || !owner) return;
   const saved = loadFeed(owner, momPrefs.get().viewer.mode);
   if (!saved) return;
-  feedCache.feed = saved.feed; feedCache.at = saved.at;
+  // Danh sách lần trước hiện ngay, nhưng xáo theo lượt mới: mở app là thấy thứ tự khác
+  feedCache.feed = { ...saved.feed, videos: mixSaved(saved.feed.videos, round) }; feedCache.at = saved.at;
   remember(saved.feed.videos);
-  if (Date.now() - saved.at < RESHUFFLE_AFTER_MS) seed = saved.seed;
 }
 
 /** Nhận trang chủ mới từ máy chủ: nhớ cài đặt, giữ trong bộ nhớ và lưu xuống máy. */
@@ -66,5 +88,6 @@ export function gotFeed(f: Feed): void {
   setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
   feedCache.feed = f; feedCache.at = Date.now();
   remember(f.videos);
-  saveFeed(owner, f, seed);
+  recordTop(round, f.videos);
+  saveFeed(owner, f, round.seed);
 }
