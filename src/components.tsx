@@ -50,7 +50,8 @@ export function ChannelLine({ v, time = true, link = false }: { v: VideoItem; ti
   return (
     <p class="meta">
       {link
-        ? <a class="chname chlink" href={'#/kenh/' + encodeURIComponent(v.channelId)}>{v.channelTitle} ›</a>
+        ? <a class="chname chlink" href={'#/kenh/' + encodeURIComponent(v.channelId)}
+            onClick={(e) => { e.preventDefault(); navigate('/kenh/' + encodeURIComponent(v.channelId)); }}>{v.channelTitle} ›</a>
         : <span class="chname">{v.channelTitle}</span>}
       {v.risk.level === 'TRUSTED' && <ApprovedMark />}
       {time && <span class="when"> · {relTime(v.publishedAt)}</span>}
@@ -112,8 +113,8 @@ export function InstallHint() {
 export function riskSpeech(v: VideoItem): string {
   const r = v.risk;
   if (r.level === 'WARN' || r.level === 'HIDE') {
-    return 'Mẹ cẩn thận với video này. ' + r.reasons.join('. ') + '. Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video. Nếu chưa chắc, mẹ bấm nút Hỏi con.';
+    return 'Mẹ cẩn thận với video này. ' + r.reasons.join('. ') + '. Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video. Nếu chưa chắc, mẹ hỏi lại con nhé.';
   }
   if (r.level === 'TRUSTED') return 'Kênh này con đã chọn, mẹ xem yên tâm. Video: ' + v.title;
-  return 'Video: ' + v.title + '. Kênh này con chưa duyệt. Nếu thấy lạ, mẹ bấm nút Hỏi con.';
+  return 'Video: ' + v.title + '. Kênh này con chưa duyệt, mẹ xem cẩn thận nhé.';
 }

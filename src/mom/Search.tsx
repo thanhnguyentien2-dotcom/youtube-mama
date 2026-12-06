@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
-import { goBack, navigate } from '../lib/router.ts';
+import { goHome } from '../lib/router.ts';
 import { Loading, SearchBox, VideoList } from '../components.tsx';
 import { momPrefs } from '../lib/momPrefs.ts';
 
@@ -32,7 +32,7 @@ export function MomSearch({ q }: { q: string }) {
   return (
     <div class="mom">
       <header class="top">
-        <SearchBox initial={q} onBack={() => goBack('/')} />
+        <SearchBox initial={q} onBack={goHome} />
       </header>
       <main class="wrap">
         <h2 class="rtitle">Kết quả cho “{q}”</h2>
@@ -40,10 +40,10 @@ export function MomSearch({ q }: { q: string }) {
         {hiddenText && (
           <div class="note">🛡 {hiddenText}</div>
         )}
-        {err ? <div class="empty">{err}<br /><button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button></div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
+        {err ? <div class="empty">{err}<br /><button class="big sec" onClick={goHome}>Về trang chủ</button></div> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
           res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
           <div class="empty">Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé.
-            <br /><button class="big sec" onClick={() => navigate('/')}>Về trang chủ</button>
+            <br /><button class="big sec" onClick={goHome}>Về trang chủ</button>
           </div>
         )
         )}

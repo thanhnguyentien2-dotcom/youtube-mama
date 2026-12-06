@@ -19,7 +19,7 @@ export function Dashboard({ questions }: { questions?: Question[] }) {
   return (
     <>
       <h2>Mẹ đang hỏi ({pending.length})</h2>
-      {!pending.length && <div class="aempty">Chưa có câu hỏi nào. Khi mẹ bấm “Hỏi con video này”, câu hỏi sẽ hiện ở đây.</div>}
+      {!pending.length && <div class="aempty">Chưa có câu hỏi nào.</div>}
       {pending.map((q) => <QuestionCard key={q.id} q={q} approved={trustedIds.has(q.video.channelId)} trustedOnly={trustedOnly} />)}
       {done.length > 0 && (
         <>

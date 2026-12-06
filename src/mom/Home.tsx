@@ -28,7 +28,8 @@ export function MomHome() {
       .finally(() => setBusy(false));
   };
   useEffect(() => {
-    if (!feedCache.feed || Date.now() - feedCache.at > 60_000) load();
+    // Mỗi lần về trang chủ đều tải lại danh sách (vẫn hiện danh sách cũ trong lúc chờ)
+    load();
     const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - feedCache.at > STALE_MS) load(); };
     document.addEventListener('visibilitychange', onShow);
     return () => document.removeEventListener('visibilitychange', onShow);
@@ -60,6 +61,7 @@ export function MomHome() {
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
           ))}</div>
         )}
+        {busy && feed && <p class="refreshing" role="status"><span class="spinner" /> Đang cập nhật video mới…</p>}
         {err && !feed ? (
           <div class="empty">{err}<br /><button class="big sec" onClick={load}>Thử lại</button></div>
         ) : !feed ? <Loading /> : (

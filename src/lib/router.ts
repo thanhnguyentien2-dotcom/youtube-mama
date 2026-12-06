@@ -19,12 +19,25 @@ export function useRoute(): Route {
   return r;
 }
 
-export const navigate = (to: string) => { location.hash = to; };
-export const replace = (to: string) => { history.replaceState(null, '', '#' + to); dispatchEvent(new HashChangeEvent('hashchange')); };
+/**
+ * Lịch sử chỉ có tối đa 2 bậc: trang chủ → trang đang xem.
+ * Mở trang mới từ một trang con thì thay chỗ trang con đó, nên nút "Quay lại" trong app
+ * và nút "Back" của điện thoại luôn đưa về thẳng trang chủ.
+ */
+const depth = (): number => (typeof history.state?.d === 'number' ? history.state.d : 0);
+const isHome = (to: string) => to === '/' || to === '';
 
-/** Quay lại trang trước, nếu không có thì về trang chủ. */
-export function goBack(fallback = '/') {
-  if (history.length > 1 && sessionStorage.getItem('ytm-nav') === '1') history.back();
-  else replace(fallback);
+export function navigate(to: string) {
+  if (isHome(to)) { goHome(); return; }
+  // Nhớ trang nằm dưới (trang chủ hay trang quản lý) để biết lùi lại có về đúng trang chủ không
+  if (depth() > 0) history.replaceState({ d: 1, base: history.state.base }, '', '#' + to);
+  else history.pushState({ d: 1, base: parse().path }, '', '#' + to);
+  dispatchEvent(new HashChangeEvent('hashchange'));
 }
-addEventListener('hashchange', () => { try { sessionStorage.setItem('ytm-nav', '1'); } catch { /* */ } });
+export const replace = (to: string) => { history.replaceState({ d: isHome(to) ? 0 : depth() }, '', '#' + to); dispatchEvent(new HashChangeEvent('hashchange')); };
+
+/** Về thẳng trang chủ (trang chủ tự tải lại danh sách mỗi lần mở). */
+export function goHome() {
+  if (depth() > 0 && history.state?.base === '/') history.back();
+  else replace('/');
+}
