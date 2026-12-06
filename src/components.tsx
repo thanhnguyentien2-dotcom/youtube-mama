@@ -6,6 +6,7 @@ import { placeholderThumb, thumbOf } from './lib/thumb.ts';
 import { navigate } from './lib/router.ts';
 import { FEED_PAGE, feedCache, remember } from './lib/ctx.ts';
 import { isIOS, isStandalone } from './lib/device.ts';
+import { warmPlayer } from './lib/warmPlayer.ts';
 import { toast } from './lib/toast.ts';
 import { online } from './lib/net.ts';
 
@@ -63,7 +64,7 @@ export function ChannelLine({ v, time = true, link = false }: { v: VideoItem; ti
 export function VideoCard({ v }: { v: VideoItem }) {
   const open = () => { remember([v]); navigate('/xem/' + encodeURIComponent(v.id)); };
   return (
-    <button class="card" onClick={open}>
+    <button class="card" onPointerDown={warmPlayer} onClick={open}>
       <div class="th">
         <img src={thumbOf(v)} alt="" loading="lazy" onError={(e) => { const i = e.currentTarget; const ph = placeholderThumb(v.channelTitle || v.id); if (i.src !== ph) i.src = ph; }} />
         {v.risk.level !== 'TRUSTED' && <RiskBadge risk={v.risk} />}
