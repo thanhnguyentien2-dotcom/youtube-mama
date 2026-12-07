@@ -3,7 +3,8 @@ import { friendlyError, online, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { FEED_PAGE, feedCache, feedRound, gotFeed, newRound, newRoundIfReopened, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
+import { ErrorBox, PagedVideoList, PullToRefresh, SearchBox, SkeletonList } from '../components.tsx';
+import { reducedMotion, resetReveal } from '../lib/motion.ts';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
@@ -21,14 +22,17 @@ export function MomHome() {
   const { trustedOnly } = momPrefs.use();
   const on = online.use();
 
+  /** Đang kéo để làm mới: vòng tròn trên cùng đã báo đang tải, không hiện thêm dòng "Đang cập nhật" */
+  const [pulled, setPulled] = useState(false);
   const load = (reshuffle = false) => {
-    if (reshuffle) { newRound(); setFeed(feedCache.feed); }
+    if (reshuffle) { newRound(); resetReveal(); setFeed(feedCache.feed); }
     setErr(''); setBusy(true);
-    api.homeFeed(feedRound())
+    return api.homeFeed(feedRound())
       .then((f) => { gotFeed(f); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)))
       .finally(() => setBusy(false));
   };
+  const pullRefresh = () => { setPulled(true); return load(true).finally(() => setPulled(false)); };
   // Tải sẵn trình phát lúc rảnh: bấm video là phát ngay
   useEffect(() => { const t = setTimeout(warmPlayer, 1500); return () => clearTimeout(t); }, []);
   useEffect(() => {
@@ -47,18 +51,19 @@ export function MomHome() {
   // Chỉ hiện chủ đề đang có video, để mẹ không bấm vào chủ đề trống
   const cats = [ALL, ...(feed?.categories ?? []).filter((c) => videos.some((v) => v.categories?.includes(c)))];
   const current = cats.includes(cat) ? cat : ALL;
-  const pick = (c: string) => { lastCat = c; feedCache.shown = FEED_PAGE; setCat(c); window.scrollTo({ top: 0 }); };
+  const pick = (c: string) => { lastCat = c; feedCache.shown = FEED_PAGE; setCat(c); window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); };
   const shown = videos.filter((v) => current === ALL || v.categories?.includes(current));
   // Chủ đề đang chọn luôn nằm trong tầm nhìn của thanh chủ đề
   const chipsRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = chipsRef.current;
     const el = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (nav && el) nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
+    if (nav && el) nav.scrollTo({ left: el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, [current, cats.length]);
 
   return (
     <div class="mom">
+      <PullToRefresh onRefresh={pullRefresh} />
       <header class="top">
         <h1>YouTube Mama</h1>
         {trustedOnly ? <p class="sub">Video từ các kênh {childOf(feed?.childName)} đã chọn cho mẹ</p> : <SearchBox />}
@@ -76,7 +81,7 @@ export function MomHome() {
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
           ))}</div>
         )}
-        {busy && feed && <p class="refreshing" role="status"><span class="spinner" /> Đang cập nhật video mới…</p>}
+        {busy && feed && !pulled && <p class="refreshing" role="status"><span class="spinner" /> Đang cập nhật video mới…</p>}
         {err && !feed ? (
           <ErrorBox text={err} onRetry={busy ? undefined : () => load()} />
         ) : !feed ? <SkeletonList /> : (

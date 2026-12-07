@@ -3,7 +3,8 @@ import { friendlyError } from '../lib/net.ts';
 import type { SearchResult } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
-import { ErrorBox, Loading, SearchBox, VideoList } from '../components.tsx';
+import { ErrorBox, SearchBox, SkeletonList, VideoList } from '../components.tsx';
+import { track } from '../lib/motion.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
 
 const cache = new Map<string, SearchResult>();
@@ -23,7 +24,7 @@ export function MomSearch({ q }: { q: string }) {
     setErr('');
     if (cache.has(key)) { setRes(cache.get(key)!); return; }
     setRes(null);
-    api.search(q).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
+    track(api.search(q)).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
       .catch((e) => { if (alive) setErr(friendlyError(e)); });
     return () => { alive = false; };
   }, [key, retry]);
@@ -42,7 +43,7 @@ export function MomSearch({ q }: { q: string }) {
         {hiddenText && (
           <div class="note">🛡 {hiddenText}</div>
         )}
-        {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
+        {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <><p class="hint" role="status"><span class="spinner" /> Đang tìm và kiểm tra video…</p><SkeletonList /></> : (
           res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
           <div class="empty">Không tìm thấy video phù hợp. Mẹ thử tìm chữ khác nhé.
             <br /><button class="big sec" onClick={goHome}>Về trang chủ</button>

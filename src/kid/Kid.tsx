@@ -3,7 +3,8 @@ import { friendlyError, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { feedCache, feedRound, gotFeed, newRound, newRoundIfReopened, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { Loading, PagedVideoList } from '../components.tsx';
+import { PagedVideoList, PullToRefresh, SkeletonList } from '../components.tsx';
+import { resetReveal } from '../lib/motion.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
 import { minutesLeft, refreshToday, watchedToday } from '../lib/screenTime.ts';
 
@@ -13,9 +14,9 @@ export function KidHome() {
   const [feed, setFeed] = useState<Feed | null>(feedCache.feed);
   const [err, setErr] = useState('');
   const load = (reshuffle = false) => {
-    if (reshuffle) { newRound(); setFeed(feedCache.feed); }
+    if (reshuffle) { newRound(); resetReveal(); setFeed(feedCache.feed); }
     setErr('');
-    api.homeFeed(feedRound())
+    return api.homeFeed(feedRound())
       .then((f) => { gotFeed(f); setFeed(f); })
       .catch((e) => setErr(friendlyError(e)));
   };
@@ -33,6 +34,7 @@ export function KidHome() {
 
   return (
     <div class="mom kid">
+      <PullToRefresh onRefresh={() => load(true)} />
       <header class="top kidtop">
         <h1><span aria-hidden="true">🌈</span> Video cho bé</h1>
         <TimeLeft />
@@ -41,7 +43,7 @@ export function KidHome() {
       <main class="wrap">
         {err && !feed ? (
           <div class="empty">Chưa tải được video. <br /><button class="big sec" onClick={() => load()}>Thử lại</button></div>
-        ) : !feed ? <Loading /> : (
+        ) : !feed ? <SkeletonList /> : (
           <PagedVideoList videos={feed.videos} empty="Bố mẹ chưa chọn video cho bé. Bé nhờ bố mẹ thêm kênh nhé." />
         )}
       </main>

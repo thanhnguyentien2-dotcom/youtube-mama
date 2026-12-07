@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { pageEnter } from './lib/motion.ts';
 import { loadApi } from './api/index.ts';
 import type { Api, Session } from './api/types.ts';
 import { AppCtx } from './lib/ctx.ts';
@@ -12,7 +13,7 @@ import { MomWatch } from './mom/Watch.tsx';
 import { MomChannel } from './mom/Channel.tsx';
 import { ChildApp } from './child/ChildApp.tsx';
 import { DemoBar } from './DemoBar.tsx';
-import { OfflineBar } from './components.tsx';
+import { OfflineBar, TopProgress } from './components.tsx';
 import { feedCache, feedRound, gotFeed, bindFeedOwner } from './lib/ctx.ts';
 import { isKid, momPrefs } from './lib/momPrefs.ts';
 import { timeUp, watchedToday } from './lib/screenTime.ts';
@@ -27,6 +28,10 @@ export function App() {
   const route = useRoute();
   const prefs = momPrefs.use();
   const watched = watchedToday.use();
+  // Đổi trang: trang mới mờ dần vào (mở trang mới thì trượt nhẹ lên), không nhảy cứng
+  const pageRef = useRef<HTMLDivElement>(null);
+  const ready = !!api && !!session;
+  useLayoutEffect(() => { if (ready) pageEnter(pageRef.current); }, [route.path, ready]);
 
   useEffect(() => {
     loadApi()
@@ -84,7 +89,8 @@ export function App() {
 
   return (
     <AppCtx.Provider value={{ api, session, setSession: setSessionBound }}>
-      {screen}
+      <TopProgress />
+      <div class="page" ref={pageRef}>{screen}</div>
       {session.role === 'mom' && <OfflineBar />}
       {api.demo && <DemoBar />}
       <Toast />
