@@ -152,9 +152,9 @@ export function SearchBox({ initial = '', onBack, autoFocus = false }: { initial
       (document.activeElement as HTMLElement)?.blur();
       go(q);
     }}>
-      {onBack && <button type="button" class="sf-back" onClick={onBack} aria-label="Quay lại">←</button>}
+      {onBack && <button type="button" class="sf-back" onClick={onBack} aria-label="Về trang chủ"><span aria-hidden="true">←</span><span class="sf-back-t"> Về trang chủ</span></button>}
       <div class={'sf-field' + (canListen() ? ' has-mic' : '')}>
-        <input type="search" enterKeyHint="search" placeholder="Mẹ muốn xem gì?" aria-label="Mẹ muốn xem gì?" autoFocus={autoFocus}
+        <input type="search" enterKeyHint="search" placeholder="Tìm video…" aria-label="Mẹ muốn xem gì?" autoFocus={autoFocus}
           value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} autocomplete="off" />
         {canListen() && <button type="button" class="sf-mic" aria-label="Nói để tìm" onClick={() => setHearing(true)}><MicIcon /></button>}
       </div>
@@ -326,8 +326,21 @@ export function ErrorBox({ text, onRetry, onHome }: { text: string; onRetry?: ()
 /** Băng vàng báo mất mạng (máy của ông bà, bé). */
 export function OfflineBar() {
   const on = online.use();
+  const ref = useRef<HTMLDivElement>(null);
+  // Báo chiều cao băng vàng cho các thanh dính (chips, thanh đỏ) né ra
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const el = ref.current;
+    if (on || !el) { root.setProperty('--offline-h', '0px'); return; }
+    const set = () => root.setProperty('--offline-h', el.getBoundingClientRect().height + 'px');
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    addEventListener('resize', set);
+    return () => { ro?.disconnect(); removeEventListener('resize', set); root.setProperty('--offline-h', '0px'); };
+  }, [on]);
   if (on) return null;
-  return <div class="offline" role="status"><span aria-hidden="true">📶</span> Máy đang mất mạng. Có mạng lại app sẽ tự tải.</div>;
+  return <div class="offline" role="status" ref={ref}><span aria-hidden="true">📶</span> Mất mạng. Có mạng lại app sẽ tự tải.</div>;
 }
 
 export function Loading({ text = 'Đang tải…' }: { text?: string }) {
