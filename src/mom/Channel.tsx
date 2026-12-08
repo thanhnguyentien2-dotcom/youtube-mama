@@ -3,6 +3,7 @@ import { friendlyError } from '../lib/net.ts';
 import type { ChannelPage } from '../api/types.ts';
 import { remember, useApp } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
+import { track } from '../lib/motion.ts';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { ApprovedMark, ErrorBox, SkeletonList, VideoList, WithMark } from '../components.tsx';
 
@@ -24,7 +25,7 @@ export function MomChannel({ id }: { id: string }) {
     // Máy của bé: luôn hỏi máy chủ (quyền xem phụ thuộc chế độ, không dùng trang đã nhớ)
     if (!kid && cache.has(id)) { setPage(cache.get(id)!); return; }
     setPage(null);
-    api.channelPage(id).then((p) => { if (p.trusted && !p.locked && !kid) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(friendlyError(e)));
+    track(api.channelPage(id)).then((p) => { if (p.trusted && !p.locked && !kid) cache.set(id, p); remember(p.videos); setPage(p); }).catch((e) => setErr(friendlyError(e)));
   }, [id, kid, retry]);
 
   const ch = page?.channel;

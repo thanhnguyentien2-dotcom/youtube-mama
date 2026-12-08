@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import type { Risk, VideoItem } from '../shared/types.ts';
 import { canSpeak, speak, stopSpeaking } from './lib/speak.ts';
@@ -10,6 +10,7 @@ import { isIOS, isStandalone } from './lib/device.ts';
 import { warmPlayer } from './lib/warmPlayer.ts';
 import { toast } from './lib/toast.ts';
 import { online } from './lib/net.ts';
+import { loadingCount, reducedMotion, useReveal } from './lib/motion.ts';
 import { canListen, listen } from './lib/voice.ts';
 
 export function SpeakButton({ text, class: cls = 'big sec', label = '🔊 Đọc cho mẹ nghe' }: { text: string; class?: string; label?: string }) {
@@ -67,9 +68,10 @@ export function VideoCard({ v }: { v: VideoItem }) {
   const open = () => { remember([v]); navigate('/xem/' + encodeURIComponent(v.id)); };
   // Cả thẻ là một nút duy nhất: chạm vào ảnh hay tên đều mở video
   return (
-    <button class="card" onPointerDown={warmPlayer} onClick={open}>
+    <button class="card" data-vid={v.id} onPointerDown={warmPlayer} onClick={open}>
       <div class="th">
-        <img src={thumbOf(v)} alt="" loading="lazy" onError={(e) => { const i = e.currentTarget; const ph = placeholderThumb(v.channelTitle || v.id); if (i.src !== ph) i.src = ph; }} />
+        <img src={thumbOf(v)} alt="" loading="lazy" ref={markIfLoaded} onLoad={(e) => shown(e.currentTarget)}
+          onError={(e) => { const i = e.currentTarget; const ph = placeholderThumb(v.channelTitle || v.id); if (i.src !== ph) i.src = ph; else shown(i); }} />
         {v.risk.level !== 'TRUSTED' && <RiskBadge risk={v.risk} />}
         {!!v.durationSec && <span class="dur" aria-label={'Dài ' + spokenDuration(v.durationSec)}>{fmtDuration(v.durationSec)}</span>}
       </div>
@@ -77,6 +79,17 @@ export function VideoCard({ v }: { v: VideoItem }) {
       <ChannelLine v={v} />
     </button>
   );
+}
+
+/** Ảnh đã có sẵn trong bộ nhớ (quay lại trang, cuộn lại): hiện ngay, không chờ hiệu ứng */
+const shown = (i: HTMLImageElement) => i.parentElement?.classList.add('loaded');
+const markIfLoaded = (i: HTMLImageElement | null) => { if (i && i.complete && i.naturalWidth) shown(i); };
+
+/** Lưới video: thẻ hiện dần lần lượt khi cuộn tới */
+export function VideoGrid({ videos }: { videos: VideoItem[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useReveal(ref, [videos.map((v) => v.id).join(',')]);
+  return <div class="grid" ref={ref}>{videos.map((v) => <VideoCard key={v.id} v={v} />)}</div>;
 }
 
 /** 754 giây → "12:34", 3725 → "1:02:05" */
@@ -93,7 +106,7 @@ const spokenDuration = (sec: number) => {
 
 export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
   if (!videos.length) return <div class="empty">{empty}</div>;
-  return <div class="grid">{videos.map((v) => <VideoCard key={v.id} v={v} />)}</div>;
+  return <VideoGrid videos={videos} />;
 }
 
 /**
@@ -209,6 +222,81 @@ export function SkeletonList({ n = 3 }: { n?: number }) {
       ))}
     </div>
   );
+}
+
+/** Khung giữ chỗ trang xem video: khung video + tên video, trong lúc chờ máy chủ */
+export function WatchSkeleton() {
+  return (
+    <div class="skel" aria-busy="true" aria-label="Đang mở video">
+      <div class="player sk-player" />
+      <div class="sk-line wide" /><div class="sk-line short" />
+    </div>
+  );
+}
+
+/** Thanh đỏ mảnh chạy trên cùng màn hình khi đang mở video / tìm / mở kênh (như YouTube) */
+export function TopProgress() {
+  const n = loadingCount.use();
+  const [state, setState] = useState<'' | 'run' | 'done'>('');
+  useEffect(() => {
+    if (n > 0) { setState('run'); return; }
+    if (state !== 'run') return;
+    setState('done');
+    const t = setTimeout(() => setState(''), 450);
+    return () => clearTimeout(t);
+  }, [n > 0]);
+  return <div class={'topbar ' + state} aria-hidden="true"><span /></div>;
+}
+
+/**
+ * Kéo xuống ở đầu trang để tải video mới (như app YouTube trên điện thoại).
+ * Kéo đủ xa rồi thả tay: vòng tròn quay trong lúc tải, xong thì thu lên.
+ */
+export function PullToRefresh({ onRefresh, label = 'Kéo xuống để tải video mới' }: { onRefresh: () => Promise<unknown>; label?: string }) {
+  const ind = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ind.current;
+    if (!el) return;
+    const MAX = 110, TRIGGER = 70;
+    let y0 = -1, x0 = 0, dist = 0, pulling = false, busy = false;
+    const draw = (d: number, anim: boolean) => {
+      el.style.transition = anim && !reducedMotion() ? 'transform .25s cubic-bezier(.2,.8,.2,1), opacity .25s' : 'none';
+      el.style.transform = `translate(-50%, ${d - 60}px) rotate(${d * 3}deg)`;
+      el.style.opacity = String(Math.min(1, d / TRIGGER));
+      el.classList.toggle('ready', d >= TRIGGER);
+    };
+    const start = (e: TouchEvent) => {
+      if (busy || e.touches.length !== 1 || window.scrollY > 0) { y0 = -1; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dist = 0; pulling = false;
+    };
+    const move = (e: TouchEvent) => {
+      if (y0 < 0) return;
+      const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+      // Vuốt ngang (thanh chủ đề) hoặc cuộn lên: để trình duyệt tự xử lý
+      if (!pulling && (dy <= 0 || Math.abs(dx) > dy || window.scrollY > 0)) { if (Math.abs(dx) > 10 || dy < -10) y0 = -1; return; }
+      pulling = true;
+      if (e.cancelable) e.preventDefault();
+      dist = Math.min(MAX, dy * 0.5);
+      draw(dist, false);
+    };
+    const end = () => {
+      if (y0 < 0 || !pulling) { y0 = -1; return; }
+      y0 = -1; pulling = false;
+      if (dist < TRIGGER) { draw(0, true); return; }
+      busy = true; draw(TRIGGER, true); el.classList.add('spinning');
+      if (navigator.vibrate) navigator.vibrate(10);
+      onRefresh().catch(() => {}).finally(() => { busy = false; el.classList.remove('spinning'); draw(0, true); });
+    };
+    addEventListener('touchstart', start, { passive: true });
+    addEventListener('touchmove', move, { passive: false });
+    addEventListener('touchend', end);
+    addEventListener('touchcancel', end);
+    return () => {
+      removeEventListener('touchstart', start); removeEventListener('touchmove', move);
+      removeEventListener('touchend', end); removeEventListener('touchcancel', end);
+    };
+  }, []);
+  return <div class="ptr" ref={ind} aria-hidden="true" title={label}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg></div>;
 }
 
 /** Báo lỗi dễ hiểu kèm nút Thử lại to. */

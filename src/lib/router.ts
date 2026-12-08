@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { setNavDir } from './motion.ts';
 
 export interface Route { path: string; parts: string[]; query: URLSearchParams }
 
@@ -40,6 +41,7 @@ const rememberHomeScroll = () => { if (isHome(parse().path)) homeScroll = window
 export function navigate(to: string) {
   if (isHome(to)) { goHome(); return; }
   rememberHomeScroll();
+  setNavDir('push');
   // Nhớ trang nằm dưới (trang chủ hay trang quản lý) để biết lùi lại có về đúng trang chủ không
   if (depth() > 0) history.replaceState({ d: 1, base: history.state.base }, '', '#' + to);
   else history.pushState({ d: 1, base: parse().path }, '', '#' + to);

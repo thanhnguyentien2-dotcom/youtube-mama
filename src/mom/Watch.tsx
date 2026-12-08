@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { VideoItem } from '../../shared/types.ts';
 import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
-import { ChannelLine, ErrorBox, Loading, riskSpeech, SpeakButton, VideoCard } from '../components.tsx';
+import { ChannelLine, ErrorBox, Loading, riskSpeech, SpeakButton, VideoGrid, WatchSkeleton } from '../components.tsx';
+import { track } from '../lib/motion.ts';
 import { Player } from './Player.tsx';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { startCounting } from '../lib/screenTime.ts';
@@ -36,7 +37,7 @@ export function MomWatch({ id }: { id: string }) {
     let alive = true;
     setV(videoCache.get(id)); setFresh(false); setNetErr(false); setOffline(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
-    api.watch(id).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
+    track(api.watch(id)).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
       .catch(() => {
         if (!alive) return;
         const cached = videoCache.get(id);
@@ -75,7 +76,7 @@ export function MomWatch({ id }: { id: string }) {
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>
       <main class="wrap wt">
-        {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <Loading /> : v === null && netErr ? (
+        {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <WatchSkeleton /> : v === null && netErr ? (
           <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
         ) : v === null ? (
           <>
@@ -139,7 +140,7 @@ export function MomWatch({ id }: { id: string }) {
             {next.length > 0 && (
               <section class="next">
                 <h2>Xem tiếp</h2>
-                <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
+                <VideoGrid videos={next} />
               </section>
             )}
           </>

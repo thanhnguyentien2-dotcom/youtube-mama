@@ -3,8 +3,9 @@ import { friendlyError } from '../lib/net.ts';
 import type { SearchResult } from '../api/types.ts';
 import { feedCache, remember, useApp } from '../lib/ctx.ts';
 import { goHome, navigate } from '../lib/router.ts';
-import { ErrorBox, Loading, SearchBox, VideoList, VoiceButton } from '../components.tsx';
+import { ErrorBox, SearchBox, SkeletonList, VideoList, VoiceButton } from '../components.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
+import { track } from '../lib/motion.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
 
 const cache = new Map<string, SearchResult>();
@@ -24,7 +25,7 @@ export function MomSearch({ q }: { q: string }) {
     setErr('');
     if (cache.has(key)) { setRes(cache.get(key)!); return; }
     setRes(null);
-    api.search(q).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
+    track(api.search(q)).then((r) => { if (!alive) return; cache.set(key, r); remember(r.videos); setRes(r); })
       .catch((e) => { if (alive) setErr(friendlyError(e)); });
     return () => { alive = false; };
   }, [key, retry]);
@@ -59,7 +60,7 @@ export function MomSearch({ q }: { q: string }) {
             <h2 class="rtitle">{res?.videos.length ? `${res.videos.length} video cho “${q}”` : `Kết quả cho “${q}”`}</h2>
             {trustedOnly && <p class="hint">Chỉ tìm trong các kênh con đã chọn cho mẹ.</p>}
             {hiddenText && <div class="note">🛡 {hiddenText}</div>}
-            {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <Loading text="Đang tìm và kiểm tra video…" /> : (
+            {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <><p class="hint" role="status"><span class="spinner" /> Đang tìm và kiểm tra video…</p><SkeletonList /></> : (
               res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
                 <div class="noresult" role="status">
                   <span class="noresult-ico" aria-hidden="true">🔍</span>
