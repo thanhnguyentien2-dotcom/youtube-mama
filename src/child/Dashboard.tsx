@@ -191,7 +191,7 @@ function Setup({ trusted, devices }: { trusted: TrustedChannel[]; devices?: Link
   const steps = [
     { done: trusted.length > 0, title: 'Thêm kênh tin cậy', text: 'Chọn các kênh uy tín. Trang chủ của người xem chỉ có video từ những kênh này.', go: '/con/kenh', btn: 'Thêm kênh' },
     { done: devices.length > 0, title: 'Nối máy người xem', text: 'Tạo mã 6 số cho máy của ông bà hoặc của bé.', go: '/con/cai-dat', btn: 'Tạo mã' },
-    ...(hasKid ? [{ done: kidChannels > 0, title: `Gắn chủ đề “${KIDS_CATEGORY}”`, text: `Máy của bé chỉ hiện kênh có chủ đề “${KIDS_CATEGORY}”.`, go: '/con/kenh', btn: 'Gắn chủ đề' }] : []),
+    ...(hasKid ? [{ done: kidChannels > 0, title: `Thêm kênh cho bé (chủ đề “${KIDS_CATEGORY}”)`, text: `Máy của bé chỉ hiện kênh có chủ đề “${KIDS_CATEGORY}”.`, go: '/con/kenh?chu-de=thieu-nhi', btn: 'Thêm kênh cho bé' }] : []),
   ];
   const left = steps.filter((s) => !s.done).length;
   if (!left) return null;

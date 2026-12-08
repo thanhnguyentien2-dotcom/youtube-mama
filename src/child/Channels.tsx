@@ -3,9 +3,11 @@ import type { BlockedChannel, Family, TrustedChannel } from '../../shared/types.
 import type { ChannelPreview } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { toast } from '../lib/toast.ts';
+import { useRoute } from '../lib/router.ts';
+import { KIDS_CATEGORY } from '../../shared/types.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { TopicPicker } from './TopicPicker.tsx';
-import { CHANNEL_SUGGESTIONS } from './suggestions.ts';
+import { CHANNEL_SUGGESTIONS, KIDS_SUGGESTION_GROUP } from './suggestions.ts';
 
 const ALL = 'Tất cả';
 const NONE = 'Chưa có chủ đề';
@@ -15,10 +17,12 @@ export function Channels() {
   const fam = useLive<Family>((cb) => api.onFamily(cb));
   const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
   const cats = fam?.categories ?? [];
+  const forKid = useRoute().query.get('chu-de') === 'thieu-nhi';
   const [filter, setFilter] = useState(ALL);
   const [editing, setEditing] = useState<string | null>(null);
 
   const list = trusted ?? [];
+  const suggestions = forKid ? [...CHANNEL_SUGGESTIONS].sort((a, b) => +(b.group === KIDS_SUGGESTION_GROUP) - +(a.group === KIDS_SUGGESTION_GROUP)) : CHANNEL_SUGGESTIONS;
   const count = (c: string) => list.filter((t) => (c === NONE ? !t.categories.length : t.categories.includes(c))).length;
   const filters = [ALL, ...cats.filter((c) => count(c) > 0), ...(count(NONE) ? [NONE] : [])];
   const shown = list.filter((t) => filter === ALL || (filter === NONE ? !t.categories.length : t.categories.includes(filter)));
@@ -27,8 +31,8 @@ export function Channels() {
     <>
       <h2>Thêm kênh tin cậy</h2>
       <p class="muted">Video mới của các kênh này hiện ở trang chủ người xem, kèm dấu tích xanh. Gắn chủ đề “Thiếu nhi” để kênh hiện trên máy của bé.</p>
-      <ChannelPicker suggestions={CHANNEL_SUGGESTIONS}>
-        {(p, reset) => <AddChannel key={p.channel.id} p={p} cats={cats} existing={list.find((t) => t.id === p.channel.id)} done={reset} />}
+      <ChannelPicker suggestions={suggestions} suggestOpen={trusted != null && !list.length}>
+        {(p, reset) => <AddChannel key={p.channel.id} p={p} cats={cats} kid={forKid} existing={list.find((t) => t.id === p.channel.id)} done={reset} />}
       </ChannelPicker>
 
       <h2>Kênh đang tin cậy ({list.length})</h2>
@@ -75,12 +79,13 @@ export function Channels() {
   );
 }
 
-function AddChannel({ p, cats, existing, done }: { p: ChannelPreview; cats: string[]; existing?: TrustedChannel; done: () => void }) {
+function AddChannel({ p, cats, kid, existing, done }: { p: ChannelPreview; cats: string[]; kid: boolean; existing?: TrustedChannel; done: () => void }) {
   const { api } = useApp();
   const blocked = useLive<BlockedChannel[]>((cb) => api.onBlocked(cb));
-  const [picked, setPicked] = useState<string[]>(existing?.categories ?? []);
+  const initial = () => existing?.categories ?? (kid && cats.includes(KIDS_CATEGORY) ? [KIDS_CATEGORY] : []);
+  const [picked, setPicked] = useState<string[]>(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setPicked(existing?.categories ?? []), [existing?.id]);
+  useEffect(() => setPicked(initial()), [existing?.id, cats.length]);
   const isBlocked = blocked?.some((b) => b.id === p.channel.id);
 
   const save = async () => {
@@ -99,6 +104,7 @@ function AddChannel({ p, cats, existing, done }: { p: ChannelPreview; cats: stri
       {isBlocked && <p class="aerr">Kênh này đang bị chặn. Thêm vào danh sách tin cậy sẽ bỏ chặn.</p>}
       <div class="lbl">Chọn chủ đề (chọn được nhiều)</div>
       <TopicPicker all={cats} value={picked} onChange={setPicked} label="Chủ đề của kênh" />
+      {!picked.length && <p class="nohint">Chưa chọn chủ đề: kênh chỉ hiện ở mục “Tất cả”, không hiện trên máy của bé.</p>}
       <button class="btn ok wide" disabled={busy} onClick={save}>
         {busy ? 'Đang lưu…' : existing ? 'Lưu chủ đề' : picked.length ? `Thêm kênh (${picked.length} chủ đề)` : 'Thêm kênh'}
       </button>

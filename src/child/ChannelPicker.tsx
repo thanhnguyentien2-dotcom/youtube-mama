@@ -11,9 +11,11 @@ const DAY = 86_400_000;
 const fmtSubs = (n: number) => n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString('vi-VN')} nghìn` : String(n);
 
 /** Ô dán @handle / link / tên kênh + gợi ý + xem trước kênh. */
-export function ChannelPicker({ children, suggestions }: {
+export function ChannelPicker({ children, suggestions, suggestOpen }: {
   children: (p: ChannelPreview, reset: () => void) => preact.ComponentChildren;
   suggestions?: Suggestion[];
+  /** Mở sẵn phần gợi ý (khi chưa có kênh nào). */
+  suggestOpen?: boolean;
 }) {
   const { api } = useApp();
   const [input, setInput] = useState('');
@@ -33,7 +35,7 @@ export function ChannelPicker({ children, suggestions }: {
         <button class="btn pri" disabled={busy}>{busy ? 'Đang tìm…' : 'Tìm kênh'}</button>
       </form>
       {suggestions && !p && (
-        <details class="sugg">
+        <details class="sugg" open={suggestOpen || undefined}>
           <summary>Gợi ý kênh nên tìm</summary>
           <p class="muted">Bấm một tên để xem trước. App tìm theo tên nên con nhớ kiểm tra đúng kênh chính chủ (tên, số người đăng ký, video gần đây) rồi mới thêm.</p>
           {suggestions.map((g) => (
