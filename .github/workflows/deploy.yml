@@ -1,3 +1,4 @@
+# Mỗi pull request vào main: chạy test + build + kiểm tra đầu-cuối với Firebase Emulator (KHÔNG deploy).
 # Mỗi lần đẩy code lên nhánh main:
 #  1. Chạy test + build
 #  2. Đưa bản DÙNG THỬ (dữ liệu mẫu) lên GitHub Pages
@@ -7,11 +8,14 @@ name: Build & Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: deploy
-  cancel-in-progress: false
+  # PR có nhóm riêng theo nhánh (đẩy lại thì huỷ lượt cũ) để không chặn / huỷ lượt deploy của main
+  group: deploy-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FIREBASE_PROJECT: ng-start-638a8
@@ -28,17 +32,25 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build --prefix functions
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Kiểm tra đầu-cuối với Firebase Emulator (luật Firestore, cách ly giữa các gia đình, máy của bé)
+        run: |
+          # Chạy bằng dữ liệu mẫu: khoá "demo" cho mọi secret mà hàm khai báo bằng defineSecret
+          printf 'YOUTUBE_API_KEY=demo\nGEMINI_API_KEY=demo\n' > functions/.secret.local
+          npx -y firebase-tools@15 emulators:exec --project demo-ytm --only auth,firestore,functions "node scripts/emulator-test.mjs"
       - name: Build bản dùng thử cho GitHub Pages
         run: npx vite build --mode demo --outDir dist-demo
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with: { path: dist-demo }
 
   pages:
     needs: build
     # GitHub Pages miễn phí chỉ dùng được với repo công khai
-    if: github.event.repository.private == false
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
@@ -48,7 +60,7 @@ jobs:
 
   firebase:
     needs: build
-    if: vars.GCP_PROJECT_NUMBER != ''
+    if: github.event_name != 'pull_request' && vars.GCP_PROJECT_NUMBER != ''
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
