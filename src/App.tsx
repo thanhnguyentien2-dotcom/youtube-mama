@@ -90,8 +90,8 @@ export function App() {
   return (
     <AppCtx.Provider value={{ api, session, setSession: setSessionBound }}>
       <TopProgress />
-      <div class="page" ref={pageRef}>{screen}</div>
       {session.role === 'mom' && <OfflineBar />}
+      <div class="page" ref={pageRef}>{screen}</div>
       {api.demo && <DemoBar />}
       <Toast />
     </AppCtx.Provider>
