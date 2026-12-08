@@ -11,6 +11,9 @@ import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
 import { startFor } from '../lib/resume.ts';
 
+/** Chỉ dùng khi chụp ảnh kiểm thử: bản dùng thử vẫn mở trình phát (với YouTube giả) */
+const TEST_PLAYER = import.meta.env.VITE_TEST_PLAYER === '1';
+
 export function MomWatch({ id }: { id: string }) {
   const { api, session } = useApp();
   const [v, setV] = useState<VideoItem | null | undefined>(videoCache.get(id));
@@ -63,6 +66,8 @@ export function MomWatch({ id }: { id: string }) {
 
   // Gợi ý xem tiếp: video khác cùng chủ đề trong trang chủ (chỉ kênh con đã chọn)
   const next = v ? nextVideos(v) : [];
+  // Nút to, luôn ở cuối màn hình: đóng video về trang chủ (app cũng tự lên bản mới lúc này nếu có)
+  const closeBtn = <button class="big pri close" onClick={goHome}>✕ Đóng video</button>;
 
   return (
     <div class={kid ? "mom kid has-bar" : "mom has-bar"}>
@@ -100,17 +105,32 @@ export function MomWatch({ id }: { id: string }) {
           </>
         ) : (
           <>
-            {api.demo || v.id.startsWith('demo') ? (
-              <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-            ) : canPlay ? <Player id={v.id} title={v.title} thumb={v.thumb} start={start} onEnded={onEnded} /> : <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>}
+            {(api.demo || v.id.startsWith('demo')) && !TEST_PLAYER ? (
+              <>
+                <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
+                <div class="actbar">{closeBtn}</div>
+              </>
+            ) : canPlay ? (
+              // Bảng nút to: lùi / phát / tới, tiếng, và nút Đóng video, luôn ở dưới cùng màn hình
+              <Player id={v.id} title={v.title} thumb={v.thumb} start={start} onEnded={onEnded}>{closeBtn}</Player>
+            ) : (
+              <>
+                <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>
+                <div class="actbar">{closeBtn}</div>
+              </>
+            )}
             {kid && <TimeLeft />}
             <h2 class="wtitle">{v.title}</h2>
-            <ChannelLine v={v} link />
+            <div class="wmeta">
+              <ChannelLine v={v} link />
+              <SpeakButton text={v.title} class="small sec say" label="🔊 Đọc tên" />
+            </div>
             {v.risk.level === 'WARN' && (
               <div class="alert" role="alert">
                 <strong>⚠ Mẹ cẩn thận với video này</strong>
                 <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
                 <p class="must">Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
+                {!kid && <div class="acts"><SpeakButton text={riskSpeech(v)} label="🔊 Nghe lời dặn" /></div>}
               </div>
             )}
             {v.risk.level === 'NONE' && (v.risk.topic
@@ -122,11 +142,6 @@ export function MomWatch({ id }: { id: string }) {
                 <div class="grid">{next.map((x) => <VideoCard key={x.id} v={x} />)}</div>
               </section>
             )}
-            {/* Nút to, luôn ở cuối màn hình: đóng video về trang chủ (app cũng tự lên bản mới lúc này nếu có) */}
-            <div class="actbar">
-              <button class="big pri" onClick={goHome}>✕ Đóng video</button>
-              {!kid && v.risk.level === 'WARN' && <SpeakButton text={riskSpeech(v)} label="🔊 Nghe" />}
-            </div>
           </>
         )}
       </main>

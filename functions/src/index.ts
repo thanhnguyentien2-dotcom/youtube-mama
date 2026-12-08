@@ -272,7 +272,11 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   /** Trang chủ của mẹ: video mới nhất từ các kênh tin cậy */
   async homeFeed(req) {
     const c = await caller(req);
-    if (c.role === 'mom') fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now() }, { merge: true }).catch(() => {});
+    if (c.role === 'mom') {
+      // Ghi lần mở app gần nhất và bản app máy đó đang chạy, để người quản lý biết máy có cần mở lại để cập nhật không
+      const v = typeof req.data?.v === 'string' && /^[\w.-]{1,40}$/.test(req.data.v) ? req.data.v : undefined;
+      fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now(), ...(v ? { appVersion: v } : {}) }, { merge: true }).catch(() => {});
+    }
     const viewer = await viewerProfile(c);
     // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính, rồi lọc theo người xem
     const feed = await singleFlight(`feed:${c.familyId}`, async () => {

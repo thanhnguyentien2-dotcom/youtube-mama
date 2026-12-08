@@ -5,9 +5,10 @@ import {
 } from '../../shared/types.ts';
 import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
-import { clock, relTime } from '../lib/time.ts';
+import { clock } from '../lib/time.ts';
 import { toast } from '../lib/toast.ts';
-import { replace } from '../lib/router.ts';
+import { replace, useRoute } from '../lib/router.ts';
+import { deviceIcon, oldApp, quiet, seenText } from './viewers.ts';
 import { enabledStrictTopics, STRICT_TOPICS } from '../../shared/topics.ts';
 
 export function Settings() {
@@ -32,7 +33,13 @@ export function Settings() {
 
 function LinkDevice() {
   const { api } = useApp();
+  const route = useRoute();
   const devices = useLive<LinkedDevice[]>((cb) => api.onDevices(cb));
+  const focus = route.query.get('may') ?? '';
+  const [openLink, setOpenLink] = useState(route.query.has('noi'));
+  const linkRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (route.query.has('noi')) { setOpenLink(true); requestAnimationFrame(() => linkRef.current?.scrollIntoView({ block: 'start' })); } }, [route.query.has('noi')]);
+  const showLink = openLink || (devices != null && !devices.length);
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const [qr, setQr] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -65,33 +72,41 @@ function LinkDevice() {
   const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : 0;
   return (
     <section class="asec">
-      <h2>Nối máy người xem</h2>
-      <p class="lbl" id="mode-q">1. Máy này dành cho ai?</p>
-      <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
-      {mode === 'kid' && (
-        <p class="muted">Mặc định bé xem {DEFAULT_KID_MINUTES} phút mỗi ngày, đổi được sau khi nối. Nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
-      )}
-      <p class="lbl">2. Làm trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}</p>
-      <ol class="steps">
-        <li>Trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
-        <li>Mở app từ màn hình chính, chọn <b>Ông bà, bé: nhập mã nối máy</b>.</li>
-        <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
-        {mode === 'kid' && <li>Để bé không thoát ra ngoài: trên iPhone/iPad bật <b>Truy cập được hướng dẫn</b> (Cài đặt › Trợ năng), trên Android dùng <b>Ghim ứng dụng</b>.</li>}
-      </ol>
-      {code && left > 0 ? (
-        <div class="linkbox">
-          <div class="bigcode" aria-label={`Mã ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</div>
-          <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p class="muted" aria-live="off">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
-        </div>
-      ) : (
-        <button class="btn pri wide" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : busy ? 'Đang tạo mã…' : mode === 'kid' ? 'Tạo mã cho máy của bé' : 'Tạo mã cho máy của ông bà'}</button>
-      )}
-      <h3>Máy đã nối</h3>
-      {devices && !devices.length && <div class="aempty">Chưa có máy nào. Tạo mã ở trên rồi nhập trên máy người xem.</div>}
+      <div class="arow">
+        <h2>Người xem{devices?.length ? ` (${devices.length})` : ''}</h2>
+        {!!devices?.length && !showLink && <button class="btn small" onClick={() => setOpenLink(true)}>＋ Nối thêm máy</button>}
+      </div>
+      {devices && !devices.length && <p class="muted">Chưa có máy nào. Làm theo 2 bước dưới đây để nối máy của ông bà hoặc của bé.</p>}
       <ul class="alist">
-        {devices?.map((d) => <DeviceRow key={d.id} d={d} />)}
+        {devices?.map((d) => <DeviceRow key={d.id} d={d} focus={focus === d.id} />)}
       </ul>
+      {showLink && (
+        <div class="linkflow" ref={linkRef}>
+          <h3>Nối máy mới</h3>
+          <p class="lbl" id="mode-q">1. Máy này dành cho ai?</p>
+          <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
+          {mode === 'kid' && (
+            <p class="muted">Mặc định bé xem {DEFAULT_KID_MINUTES} phút mỗi ngày, đổi được sau khi nối. Nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
+          )}
+          <p class="lbl">2. Làm trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}</p>
+          <ol class="steps">
+            <li>Trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}, mở trang này bằng Safari, bấm Chia sẻ → <b>Thêm vào MH chính</b>.</li>
+            <li>Mở app từ màn hình chính, chọn <b>Ông bà, bé xem video</b>.</li>
+            <li>Nhập 6 số dưới đây, hoặc bấm <b>Quét mã QR</b> rồi đưa camera vào mã.</li>
+            {mode === 'kid' && <li>Để bé không thoát ra ngoài: trên iPhone/iPad bật <b>Truy cập được hướng dẫn</b> (Cài đặt › Trợ năng), trên Android dùng <b>Ghim ứng dụng</b>.</li>}
+          </ol>
+          {code && left > 0 ? (
+            <div class="linkbox">
+              <div class="bigcode" aria-label={`Mã ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</div>
+              <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
+              <p class="muted" aria-live="off">Mã dùng một lần, còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Nối xong, máy mới sẽ hiện trong danh sách ở trên.</p>
+            </div>
+          ) : (
+            <button class="btn pri wide" disabled={busy} onClick={make}>{code ? 'Mã đã hết hạn, tạo mã mới' : busy ? 'Đang tạo mã…' : mode === 'kid' ? 'Tạo mã cho máy của bé' : 'Tạo mã cho máy của ông bà'}</button>
+          )}
+          {!!devices?.length && <button class="btn small wide ghostbtn" onClick={() => { setOpenLink(false); setCode(null); }}>Thôi, để sau</button>}
+        </div>
+      )}
     </section>
   );
 }
@@ -117,23 +132,31 @@ function ModePicker({ value, onChange, disabled = false, compact = false }: { va
 const minutesLabel = (m: number) => (m ? `${m} phút` : 'Không giới hạn');
 
 /** Một máy đã nối: tên, chế độ người xem, giới hạn giờ cho bé */
-function DeviceRow({ d }: { d: LinkedDevice }) {
+function DeviceRow({ d, focus = false }: { d: LinkedDevice; focus?: boolean }) {
   const { api } = useApp();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(focus);
+  const ref = useRef<HTMLLIElement>(null);
+  // Mở từ Tổng quan: mở sẵn phần sửa và cuộn tới máy này
+  useEffect(() => { if (focus) { setOpen(true); requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'center' })); } }, [focus]);
   const [name, setName] = useState(d.name);
   const p = viewerOf(d.profile);
   const save = (patch: { name?: string; profile?: ViewerProfile }) =>
     api.setDeviceProfile(d.id, patch).then(() => toast('Đã lưu. Máy đó sẽ đổi lần tới mở app.')).catch((e) => toast(e.message));
-  const icon = p.mode === 'kid' ? '🧒' : '📱';
+  const icon = deviceIcon(d);
+  const unlink = async () => {
+    if (!confirm(`Ngắt kết nối “${d.name}”?\n\nMáy đó sẽ không xem được nữa cho tới khi nhập mã nối máy mới.`)) return;
+    try { await api.unlinkDevice(d.id); toast(`Đã ngắt kết nối “${d.name}”.`); } catch (e: any) { toast(e.message); }
+  };
   return (
-    <li class="devrow">
+    <li class={'devrow' + (focus ? ' focus' : '')} ref={ref}>
       <span class="avatar ph" aria-hidden="true">{icon}</span>
       <div>
         <div class="t">{d.name}</div>
         <div class="muted">
           {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : 'Ông bà'}
-          {d.lastSeenAt ? ` · mở app ${relTime(d.lastSeenAt)}` : ` · nối lúc ${clock(d.linkedAt)}`}
         </div>
+        <div class={'seen' + (quiet(d) || oldApp(d) ? ' bad' : '')}><span class="dot" aria-hidden="true" />{seenText(d)}</div>
+        {oldApp(d) && <div class="muted warnt">Đang dùng bản app cũ. Trên máy đó, tắt hẳn app rồi mở lại để cập nhật.</div>}
       </div>
       <button class="btn small" aria-expanded={open} aria-label={open ? 'Xong' : `Sửa ${d.name}`} onClick={() => setOpen(!open)}>{open ? 'Xong' : 'Sửa'}</button>
       {open && (
@@ -156,7 +179,8 @@ function DeviceRow({ d }: { d: LinkedDevice }) {
               </div>
             </>
           )}
-          <button class="btn small danger" onClick={() => confirm(`Ngắt kết nối “${d.name}”? Máy đó sẽ phải nhập mã mới.`) && api.unlinkDevice(d.id)}>Ngắt kết nối máy này</button>
+          <p class="muted">Nối lúc {clock(d.linkedAt)}.</p>
+          <button class="btn small danger" onClick={unlink}>Ngắt kết nối máy này</button>
         </div>
       )}
     </li>
