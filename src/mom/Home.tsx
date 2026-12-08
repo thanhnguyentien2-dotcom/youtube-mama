@@ -3,7 +3,7 @@ import { friendlyError, online, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { FEED_PAGE, feedCache, feedRound, gotFeed, newRound, newRoundIfReopened, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { ErrorBox, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
+import { ErrorBox, FirstTip, PagedVideoList, SearchBox, SkeletonList } from '../components.tsx';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
@@ -71,6 +71,8 @@ export function MomHome() {
       )}
       <main class="wrap">
         <AnswerBanners />
+        {/* Lần đầu mở app: 3 bước dùng, bấm "Mẹ hiểu rồi" là ẩn */}
+        {videos.length > 0 && <FirstTip />}
         {api.demo && !trustedOnly && (
           <div class="try">Thử tìm:{DEMO_SEARCH_SUGGESTIONS.map((w) => (
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
