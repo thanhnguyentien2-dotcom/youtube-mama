@@ -26,3 +26,7 @@ test('số không hợp lệ: bỏ qua', () => {
   assert.equal(mergeServer(undefined, NaN, T, T), null);
   assert.equal(mergeServer(undefined, -1, T, T), null);
 });
+
+test('ngày lưu kiểu cũ không đệm số 0: coi như chưa có, nhận số máy chủ', () => {
+  assert.deepEqual(mergeServer({ day: '2026-12-8', sec: 9999 }, 120, T, T), { day: T, sec: 120 });
+});

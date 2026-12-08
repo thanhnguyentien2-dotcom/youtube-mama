@@ -94,7 +94,7 @@ export function MomWatch({ id }: { id: string }) {
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
       </header>}
       <main class="wrap wt">
-        {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <WatchSkeleton /> : v === null && netErr ? (
+        {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <><WatchSkeleton />{kid && <div class="actbar ctl kidbar">{closeBtn}</div>}</> : v === null && netErr ? (
           <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
         ) : v === null ? (
           <>
@@ -127,7 +127,7 @@ export function MomWatch({ id }: { id: string }) {
             {(api.demo || v.id.startsWith('demo')) && !TEST_PLAYER ? (
               <>
                 <div class="player"><div class="ph">Đây là video mẫu. Khi con cài YouTube API key, video thật sẽ phát ở đây.</div></div>
-                <div class="actbar">{closeBtn}</div>
+                <div class={kid ? "actbar ctl kidbar" : "actbar"}>{closeBtn}</div>
               </>
             ) : canPlay ? (
               // Bảng nút to: lùi / phát / tới, tiếng, và nút Đóng video, luôn ở dưới cùng màn hình
@@ -135,7 +135,7 @@ export function MomWatch({ id }: { id: string }) {
             ) : (
               <>
                 <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>
-                <div class="actbar">{closeBtn}</div>
+                <div class={kid ? "actbar ctl kidbar" : "actbar"}>{closeBtn}</div>
               </>
             )}
             {kid && <TimeLeft />}

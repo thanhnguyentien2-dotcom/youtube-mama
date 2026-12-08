@@ -61,7 +61,7 @@ export function KidHome() {
   );
 }
 
-const SAY5 = 'Còn 5 phút nữa là hết giờ xem nhé';
+const say5 = (n: number) => `Còn ${n} phút nữa là hết giờ xem nhé`;
 const SAY1 = 'Sắp hết giờ rồi, xem nốt một chút nhé';
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 /** Mỗi mốc chỉ nhắc một lần mỗi ngày (nhớ trong sessionStorage). Trả về true nếu lần này là lần đầu. */
@@ -80,7 +80,7 @@ export function TimeLeft() {
   useEffect(() => {
     if (!per || left <= 0) return;
     if (left <= 1) { if (firstTime('1')) speak(SAY1); }
-    else if (left <= 5) { if (firstTime('5')) { toast(SAY5); speak(SAY5); } }
+    else if (left <= 5) { if (firstTime('5')) { toast(say5(left)); speak(say5(left)); } }
   }, [per, left]);
   if (!per) return null;
   const pct = Math.max(0, Math.min(100, (left / per) * 100));
