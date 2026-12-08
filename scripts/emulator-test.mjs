@@ -117,6 +117,16 @@ const ku = (await signInAnonymously(kid.auth)).user;
 await kid.api('redeemLinkCode', { code: kc.code, deviceName: 'iPad của bé' }); ok('nối máy của bé bằng mã');
 const kd = (await getDoc(doc(child.db, 'families', cu.uid, 'devices', ku.uid))).data();
 assert.equal(kd.profile.mode, 'kid'); assert.equal(kd.name, 'Máy của bé'); ok('máy của bé có hồ sơ Trẻ em');
+// Cách gọi người xem (xưng hô)
+const oc = await child.api('createLinkCode', { profile: { mode: 'senior', call: 'ông' } });
+const ongc = client('ongcall'); const ou = (await signInAnonymously(ongc.auth)).user;
+await ongc.api('redeemLinkCode', { code: oc.code, deviceName: 'Máy ông' });
+assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'devices', ou.uid))).get('profile.call'), 'ông'); ok('máy người xem có profile.call = ông');
+assert.equal((await ongc.api('homeFeed')).viewer.call, 'ông'); ok('homeFeed trả về cách gọi');
+const bc = await child.api('createLinkCode', { profile: { mode: 'senior', call: 'chú' } });
+const badc = client('badcall'); const xu = (await signInAnonymously(badc.auth)).user;
+await badc.api('redeemLinkCode', { code: bc.code, deviceName: 'Máy lạ' });
+assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'devices', xu.uid))).get('profile.call'), undefined); ok('cách gọi không hợp lệ bị bỏ');
 const KID_CHANNELS = ['demoK', 'demoH'];
 const kfeed = await kid.api('homeFeed');
 assert.equal(kfeed.viewer.mode, 'kid');

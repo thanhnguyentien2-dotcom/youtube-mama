@@ -27,3 +27,10 @@ test('kidLocked: chỉ video kênh đã duyệt có chủ đề Thiếu nhi mớ
   assert.equal(kidLocked(v('NONE', [KIDS_CATEGORY])).risk.level, 'HIDE');
   assert.equal(kidLocked(v('WARN')).risk.level, 'HIDE');
 });
+
+test('viewerOf: cách gọi người xem hợp lệ được giữ, giá trị lạ bị bỏ', () => {
+  assert.deepEqual(viewerOf({ mode: 'senior', call: 'ông' }), { mode: 'senior', call: 'ông' });
+  assert.deepEqual(viewerOf({ mode: 'senior', call: 'ông bà' }), { mode: 'senior', call: 'ông bà' });
+  assert.deepEqual(viewerOf({ mode: 'senior', call: 'chú' }), { mode: 'senior' });
+  assert.deepEqual(viewerOf({ mode: 'kid', minutesPerDay: 30, call: 'ông' }), { mode: 'kid', minutesPerDay: 30 });
+});

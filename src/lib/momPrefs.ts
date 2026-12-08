@@ -27,7 +27,7 @@ export function setMomPrefs(p: Partial<MomPrefs>) {
   next.trustedOnly = next.trustedOnly === true;
   next.viewer = viewerOf(next.viewer);
   const cur = momPrefs.get();
-  if (cur.trustedOnly === next.trustedOnly && cur.textSize === next.textSize
+  if (cur.trustedOnly === next.trustedOnly && cur.viewer.call === next.viewer.call && cur.textSize === next.textSize
     && cur.viewer.mode === next.viewer.mode && cur.viewer.minutesPerDay === next.viewer.minutesPerDay) return;
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* bộ nhớ bị chặn: vẫn dùng trong phiên này */ }
   apply(next);

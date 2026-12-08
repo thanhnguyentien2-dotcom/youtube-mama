@@ -12,6 +12,7 @@ import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
 import { canSpeak, speak, stopSpeaking } from '../lib/speak.ts';
 import { startFor } from '../lib/resume.ts';
+import { who, Who, kin } from '../lib/who.ts';
 
 /** Chỉ dùng khi chụp ảnh kiểm thử: bản dùng thử vẫn mở trình phát (với YouTube giả) */
 const TEST_PLAYER = import.meta.env.VITE_TEST_PLAYER === '1';
@@ -98,7 +99,7 @@ export function MomWatch({ id }: { id: string }) {
           <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
         ) : v === null ? (
           <>
-            <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. Mẹ quay lại chọn video khác nhé.</div>
+            <div class="alert"><strong>Không mở được video này</strong>Video có thể đã bị xoá hoặc không cho xem trong app. {Who()} quay lại chọn video khác nhé.</div>
             <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
           </>
         ) : v.risk.kid || (kid && v.risk.level === 'HIDE') ? (
@@ -108,12 +109,12 @@ export function MomWatch({ id }: { id: string }) {
           </>
         ) : v.risk.notApproved ? (
           <>
-            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video khác ở trang chủ nhé.</div>
+            <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này {kin()} chưa duyệt nên {who()} chưa xem được. {Who()} xem video khác ở trang chủ nhé.</div>
             <div class="actbar"><button class="big pri" onClick={goHome}>Về trang chủ</button></div>
           </>
         ) : v.risk.level === 'HIDE' ? (
           <>
-            <div class="alert"><strong>⚠ Video này đã bị ẩn để mẹ không phải xem</strong>
+            <div class="alert"><strong>⚠ Video này đã bị ẩn để {who()} không phải xem</strong>
               <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               <p>Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
             </div>
@@ -155,15 +156,15 @@ export function MomWatch({ id }: { id: string }) {
             )}
             {v.risk.level === 'WARN' && (
               <div class="alert" role="alert">
-                <strong>⚠ Mẹ cẩn thận với video này</strong>
+                <strong>⚠ {Who()} cẩn thận với video này</strong>
                 <ul>{v.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
                 <p class="must">Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video.</p>
                 {!kid && <div class="acts"><SpeakButton text={riskSpeech(v)} label="🔊 Nghe lời dặn" /></div>}
               </div>
             )}
             {v.risk.level === 'NONE' && (v.risk.topic
-              ? <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Video về {v.risk.topic.toLowerCase()} mẹ nên hỏi con trước khi tin theo.</div>
-              : <p class="hint">Kênh này con chưa duyệt. Thấy lạ thì mẹ đừng tin theo nhé.</p>)}
+              ? <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này {kin()} chưa duyệt. Video về {v.risk.topic.toLowerCase()} {who()} nên hỏi {kin()} trước khi tin theo.</div>
+              : <p class="hint">Kênh này {kin()} chưa duyệt. Thấy lạ thì {who()} đừng tin theo nhé.</p>)}
             {next.length > 0 && (
               <section class="next">
                 <h2>Xem tiếp</h2>
@@ -205,12 +206,12 @@ function visibleOffline(v: VideoItem, kid: boolean, trustedOnly: boolean): boole
 
 /** Mất mạng: nói rõ là xem video cần có mạng, có mạng lại thì tự mở */
 function OfflineWatch({ v, kid }: { v: VideoItem | null; kid: boolean }) {
-  const who = kid ? 'Bé nhờ bố mẹ bật' : 'Mẹ bật';
+  const ask = kid ? 'Bé nhờ bố mẹ bật' : `${Who()} bật`;
   return (
     <>
       <div class="player offline-player">
         {v?.thumb && <img src={v.thumb} alt="" />}
-        <div class="ph"><span aria-hidden="true">📶</span><b>Xem video cần có mạng</b>Máy đang mất mạng. {who} Wi-Fi hoặc 4G, có mạng lại video sẽ tự mở.</div>
+        <div class="ph"><span aria-hidden="true">📶</span><b>Xem video cần có mạng</b>Máy đang mất mạng. {ask} Wi-Fi hoặc 4G, có mạng lại video sẽ tự mở.</div>
       </div>
       {v && <><h2 class="wtitle">{v.title}</h2><ChannelLine v={v} /></>}
       <div class="actbar"><button class="big pri" onClick={goHome}>← Về trang chủ chọn video khác</button></div>

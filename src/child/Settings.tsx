@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  DEFAULT_KID_MINUTES, KID_MINUTE_CHOICES, KIDS_CATEGORY, TEXT_SIZES, textSizeOf, viewerOf,
-  type Family, type LinkedDevice, type TrustedChannel, type ViewerMode, type ViewerProfile,
+  DEFAULT_KID_MINUTES, KID_MINUTE_CHOICES, KIDS_CATEGORY, TEXT_SIZES, VIEWER_CALLS, textSizeOf, viewerOf,
+  type Family, type LinkedDevice, type TrustedChannel, type ViewerCall, type ViewerMode, type ViewerProfile,
 } from '../../shared/types.ts';
 import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
@@ -47,8 +47,11 @@ function LinkDevice() {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<ViewerMode>('senior');
+  const [call, setCall] = useState<ViewerCall>('mẹ');
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const callRef = useRef(call);
+  callRef.current = call;
 
   useEffect(() => {
     if (!code) return;
@@ -59,8 +62,8 @@ function LinkDevice() {
   const make = async () => {
     setBusy(true);
     try {
-      const c = await api.createLinkCode(mode === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' });
-      if (modeRef.current !== mode) return; // con đã đổi lựa chọn trong lúc chờ: bỏ mã cũ
+      const c = await api.createLinkCode(mode === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior', call });
+      if (modeRef.current !== mode || callRef.current !== call) return; // con đã đổi lựa chọn trong lúc chờ: bỏ mã cũ
       setCode(c);
       const url = `${location.origin}${import.meta.env.BASE_URL}#/lien-ket?code=${c.code}`;
       const qrcode = (await import('qrcode-generator')).default;
@@ -87,6 +90,9 @@ function LinkDevice() {
           <h3>Nối máy mới</h3>
           <p class="lbl" id="mode-q">1. Máy này dành cho ai?</p>
           <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
+          {mode === 'senior' && (
+            <CallPicker value={call} disabled={busy} onChange={(c) => { setCall(c); setCode(null); }} />
+          )}
           {mode === 'kid' && (
             <p class="muted">Mặc định bé xem {DEFAULT_KID_MINUTES} phút mỗi ngày, đổi được sau khi nối. Nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
           )}
@@ -137,6 +143,22 @@ function ModePicker({ value, onChange, disabled = false, compact = false }: { va
   );
 }
 
+const callLabel = (c: ViewerCall) => c.charAt(0).toUpperCase() + c.slice(1);
+
+/** Con chọn app gọi người xem là gì ("Chào ông!", "Ông hiểu rồi"...) */
+function CallPicker({ value, onChange, disabled = false }: { value: ViewerCall; onChange: (c: ViewerCall) => void; disabled?: boolean }) {
+  return (
+    <>
+      <p class="lbl">Gọi người xem là:</p>
+      <div class="seg wrap-seg call-seg" role="radiogroup" aria-label="Gọi người xem là">
+        {VIEWER_CALLS.map((c) => (
+          <button key={c} role="radio" aria-checked={value === c} disabled={disabled} onClick={() => value !== c && onChange(c)}>{callLabel(c)}</button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 const minutesLabel = (m: number) => (m ? `${m} phút` : 'Không giới hạn');
 
 /** Một máy đã nối: tên, chế độ người xem, giới hạn giờ cho bé */
@@ -161,7 +183,7 @@ function DeviceRow({ d, focus = false }: { d: LinkedDevice; focus?: boolean }) {
       <div>
         <div class="t">{d.name}</div>
         <div class="muted">
-          {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : 'Ông bà'}
+          {p.mode === 'kid' ? `Trẻ em · ${minutesLabel(p.minutesPerDay ?? 0)}/ngày` : `Ông bà · gọi là ${p.call ?? 'mẹ'}`}
         </div>
         <div class={'seen' + (quiet(d) || oldApp(d) ? ' bad' : '')}><span class="dot" aria-hidden="true" />{seenText(d)}</div>
         {oldApp(d) && <div class="muted warnt">Đang dùng bản app cũ. Trên máy đó, tắt hẳn app rồi mở lại để cập nhật.</div>}
@@ -176,6 +198,7 @@ function DeviceRow({ d, focus = false }: { d: LinkedDevice; focus?: boolean }) {
           </form>
           <label class="lbl">Người xem</label>
           <ModePicker compact value={p.mode} onChange={(m) => save({ profile: m === 'kid' ? { mode: 'kid', minutesPerDay: DEFAULT_KID_MINUTES } : { mode: 'senior' } })} />
+          {p.mode === 'senior' && <CallPicker value={p.call ?? 'mẹ'} onChange={(c) => save({ profile: { mode: 'senior', call: c } })} />}
           {p.mode === 'kid' && (
             <>
               <label class="lbl">Bé được xem mỗi ngày</label>
