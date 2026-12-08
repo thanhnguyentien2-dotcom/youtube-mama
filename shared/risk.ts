@@ -67,11 +67,12 @@ export function scoreVideo(
   if (ctx.blocked.has(v.channelId)) {
     return { level: 'HIDE', score: 99, reasons: ['Kênh này con đã chặn'] };
   }
-  if (ctx.reportCount >= 3) {
-    return { level: 'HIDE', score: 99, reasons: [`Kênh này đã bị ${ctx.reportCount} gia đình khác báo là đáng ngờ`] };
-  }
+  // Gia đình đã duyệt kênh thì tin hơn báo cáo của người lạ (tránh bị đầu độc bằng nhiều tài khoản ảo)
   if (ctx.trusted.has(v.channelId)) {
     return { level: 'TRUSTED', score: 0, reasons: ['Kênh này con đã chọn'] };
+  }
+  if (ctx.reportCount >= 3) {
+    return { level: 'HIDE', score: 99, reasons: [`Kênh này đã bị ${ctx.reportCount} gia đình khác báo là đáng ngờ`] };
   }
 
   // Phim ngắn "tổng tài", tóm tắt phim Tàu đọc bằng AI, truyện giật tít: ẩn hẳn

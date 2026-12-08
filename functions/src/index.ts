@@ -18,7 +18,7 @@ import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
 import { notifyChild } from './push.ts';
 import * as logger from 'firebase-functions/logger';
-import { clientIp, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
+import { clientIp, DAY, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
 
 initializeApp();
 const db = getFirestore();
@@ -226,6 +226,9 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       if (!s.exists || s.get('expireAt') < Date.now()) return null;
       const familyId = s.get('familyId') as string;
       const profile = viewerOf(s.get('profile'));
+      // Máy này đang thuộc gia đình khác: xoá bản ghi máy cũ để gia đình đó không còn thấy máy ma
+      const oldFid = me.exists && me.get('role') === 'mom' ? (me.get('familyId') as string | undefined) : undefined;
+      if (oldFid && oldFid !== familyId) tx.delete(fam(oldFid).collection('devices').doc(uid));
       const name = profile.mode === 'kid' ? 'Máy của bé' : String(req.data?.deviceName ?? 'Điện thoại của mẹ').slice(0, 60);
       tx.set(db.collection('members').doc(uid), { familyId, role: 'mom', createdAt: Date.now() });
       tx.set(fam(familyId).collection('devices').doc(uid), { name, profile, linkedAt: Date.now() });
@@ -260,7 +263,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 
   async unlinkDevice(req) {
     const c = await caller(req, 'child');
-    const deviceId = str(req.data?.deviceId, 128);
+    const deviceId = idOf(req.data?.deviceId, 128);
     const m = await db.collection('members').doc(deviceId).get();
     const batch = db.batch();
     if (m.exists && m.get('familyId') === c.familyId && m.get('role') === 'mom') batch.delete(m.ref);
@@ -404,6 +407,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async block(req) {
     const c = await caller(req, 'child');
     const id = idOf(req.data?.channelId, 64);
+    await limit('block:' + c.familyId, 30, DAY, 'Con chặn nhiều kênh quá hôm nay, mai thử lại nhé.');
     const ch = (await getSource().channels([id])).get(id);
     await blockChannel(c.familyId, ch ?? { id, title: String(req.data?.title ?? id).slice(0, 100) });
     return { ok: true };
@@ -535,6 +539,7 @@ async function trustChannel(fid: string, id: string, categories: string[]) {
     categories: existing.exists && !categories.length ? channelCategories(existing.data()!) : categories,
   });
   batch.delete(fam(fid).collection('blocked').doc(id));
+  batch.set(db.collection('channelReports').doc(id), { families: FieldValue.arrayRemove(fid) }, { merge: true });
   await batch.commit();
 }
 
@@ -543,7 +548,14 @@ async function blockChannel(fid: string, ch: Pick<ChannelInfo, 'id' | 'title' | 
   const batch = db.batch();
   batch.set(fam(fid).collection('blocked').doc(ch.id), { title: ch.title, handle: ch.handle, thumb: ch.thumb, blockedAt: Date.now() });
   batch.delete(fam(fid).collection('trusted').doc(ch.id));
-  batch.set(db.collection('channelReports').doc(ch.id), { title: ch.title, families: FieldValue.arrayUnion(fid), updatedAt: Date.now() }, { merge: true });
+  // Chỉ tính vào báo xấu chung khi gia đình "thật": đã nối ít nhất 1 máy và lập hơn 3 ngày
+  // (chống dùng nhiều tài khoản ảo để bịt kênh của người khác). Gia đình cũ chưa có createdAt coi như đã đủ tuổi.
+  const [famSnap, devs] = await Promise.all([fam(fid).get(), fam(fid).collection('devices').limit(1).get()]);
+  const createdAt = famSnap.get('createdAt') as number | undefined;
+  const oldEnough = createdAt == null || Date.now() - createdAt > 3 * DAY;
+  if (!devs.empty && oldEnough) {
+    batch.set(db.collection('channelReports').doc(ch.id), { title: ch.title, families: FieldValue.arrayUnion(fid), updatedAt: Date.now() }, { merge: true });
+  }
   await batch.commit();
 }
 

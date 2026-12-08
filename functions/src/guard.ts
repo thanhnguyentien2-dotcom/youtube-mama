@@ -7,14 +7,13 @@
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
+import { pickIp } from './ip.ts';
 
 const db = () => getFirestore();
 
 // ---------- Lấy IP người gọi ----------
 export function clientIp(req: CallableRequest): string {
-  const xff = req.rawRequest?.headers?.['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return (first || req.rawRequest?.ip || 'unknown').slice(0, 64);
+  return pickIp(req.rawRequest?.headers?.['x-forwarded-for'], req.rawRequest?.ip);
 }
 
 // ---------- Giới hạn trong RAM của instance ----------
