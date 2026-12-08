@@ -94,7 +94,7 @@ await denied(setDoc(doc(child.db, 'families', bu.uid, 'tokens', 'tokA'), { token
 
 // Callable: dùng mã của A từ tài khoản B
 await rejectsWith(famB.api('answer', { questionId: q2.questionId, verdict: 'safe' }), /not-found|permission/i); ok('B không trả lời được câu hỏi của A');
-await assert.rejects(famB.api('ackAnswer', { questionId: q2.questionId })); // hiện trả INTERNAL (update() lỗi NOT_FOUND không bọc HttpsError), chỉ cần bị từ chối ok('B không đánh dấu đã xem câu trả lời của A');
+await assert.rejects(famB.api('ackAnswer', { questionId: q2.questionId })); ok('B không đánh dấu đã xem câu trả lời của A'); // hiện trả INTERNAL (update() lỗi NOT_FOUND không bọc HttpsError), chỉ cần bị từ chối
 assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'questions', q2.questionId))).get('status'), 'pending'); ok('câu hỏi của A vẫn đang chờ');
 await child.api('answer', { questionId: q2.questionId, verdict: 'safe' });
 await assert.rejects(famB.api('ackAnswer', { questionId: q2.questionId })); // hiện trả INTERNAL (update() lỗi NOT_FOUND không bọc HttpsError), chỉ cần bị từ chối
@@ -146,6 +146,15 @@ await denied(setDoc(doc(kid.db, 'families', cu.uid, 'tokens', 'tokK'), { token: 
 await denied(getDoc(doc(famB.db, 'families', cu.uid, 'devices', ku.uid))); ok('B không đọc được máy của bé nhà A');
 await rejectsWith(famB.api('setDeviceProfile', { deviceId: ku.uid, profile: { mode: 'senior' } }), /not-found|permission/i);
 assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'devices', ku.uid))).get('profile.mode'), 'kid'); ok('B không gỡ được chế độ Trẻ em của máy bé nhà A');
+// Giờ xem của bé tính trên máy chủ
+await rejectsWith(mom.api('kidTick', { sec: 10 }), /permission-denied/); ok('máy người lớn tuổi không báo giờ xem được');
+await rejectsWith(child.api('kidTick', { sec: 10 }), /permission-denied/); ok('tài khoản người con không báo giờ xem được');
+const t1 = await kid.api('kidTick', { sec: 9999 });
+assert.ok(t1.usedSec > 0 && t1.usedSec <= 40); assert.match(t1.day, /^\d{4}-\d{2}-\d{2}$/); ok(`báo 9999 giây chỉ được cộng ${t1.usedSec} giây (lần đầu tối đa 40)`);
+const tf = await kid.api('homeFeed');
+assert.equal(tf.kidUsedSec, t1.usedSec); assert.equal(tf.kidDay, t1.day); ok('trang chủ của bé trả đúng giờ đã xem và ngày');
+// Không kiểm tra được "hết giờ" qua emulator: giới hạn thấp nhất là 30 phút và máy chủ chỉ cộng ≤ ~2 phút mỗi lần (tối đa 12 lần/phút),
+// còn client không ghi được kidWatch. Phần hết giờ (timeUp, không ghi lịch sử) do bài test đơn vị / chạy tay phụ trách.
 await child.api('unlinkDevice', { deviceId: ku.uid });
 await rejectsWith(kid.api('homeFeed'), /permission-denied/); ok('ngắt máy của bé thì mất quyền');
 
@@ -156,8 +165,7 @@ await assert.rejects(mom.api('homeFeed')); ok('ngắt kết nối thì máy mẹ
 const exhausted = (e) => /resource-exhausted/i.test(String(e.code || e.message));
 const flood = await Promise.allSettled(Array.from({ length: 100 }, () => stranger.api('homeFeed')));
 assert.ok(flood.some((r) => r.status === 'rejected' && exhausted(r.reason))); ok('gửi dồn dập 100 yêu cầu cùng lúc bị chặn bớt');
-// Đợi hết cửa sổ 10 giây của giới hạn theo IP (các phần trên gửi nhiều yêu cầu từ một IP) để phần dò mã đo đúng
-await new Promise((r) => setTimeout(r, 11_000));
+// (Trình giả lập đã nới giới hạn theo IP trong RAM nên không cần đợi hết cửa sổ 10 giây)
 const guesser = client('guesser'); await signInAnonymously(guesser.auth);
 let blockedAfter = 0;
 for (let i = 0; i < 12; i++) {

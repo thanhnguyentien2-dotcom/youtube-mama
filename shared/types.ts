@@ -162,7 +162,7 @@ export interface LinkedDevice {
 }
 
 /** Kết quả mở một video. timeUp: máy của bé đã hết giờ xem hôm nay. */
-export interface WatchResult { video: VideoItem | null; timeUp?: boolean; kidUsedSec?: number }
+export interface WatchResult { video: VideoItem | null; timeUp?: boolean; kidUsedSec?: number; kidDay?: string }
 
 // ---------- Hồ sơ người xem: mỗi máy đã nối là một người xem ----------
 

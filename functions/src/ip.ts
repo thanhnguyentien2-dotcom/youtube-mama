@@ -55,6 +55,12 @@ function normalize(raw: string): string | null {
   return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
 }
 
+/**
+ * CẢNH BÁO: cách này dựa vào việc Cloud Functions/Cloud Run chỉ có hạ tầng Google thêm vào bên phải X-Forwarded-For.
+ * Nếu đặt thêm một lớp phía trước (load balancer, tên miền riêng, rewrite của Firebase Hosting...) thì mục ngoài cùng
+ * bên phải có thể trở thành IP của proxy đó, khiến mọi người dùng chung MỘT bucket giới hạn theo IP và bị chặn lẫn nhau.
+ * Khi đổi hạ tầng hãy kiểm tra lại (xem log 'Nguồn IP người gọi' trong guard.ts).
+ */
 export function pickIp(xff: string | string[] | undefined, fallback: string | undefined): string {
   const header = Array.isArray(xff) ? xff.join(',') : xff ?? '';
   const parts = header.split(',').map((s) => s.trim()).filter(Boolean);

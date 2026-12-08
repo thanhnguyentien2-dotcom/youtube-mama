@@ -283,6 +283,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     }
     const viewer = await viewerProfile(c);
     const kidUsedSec = viewer.mode === 'kid' ? (await kidState(c)).usedSec : undefined;
+    const kidDay = kidUsedSec !== undefined ? vnDay(Date.now()) : undefined;
     // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính, rồi lọc theo người xem
     const feed = await singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
@@ -304,7 +305,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const mine = feed.videos.filter((v) => channelFitsViewer(v.categories, viewer));
     // Gửi sẵn 150 video (đã rút gọn mô tả) để nút "Xem thêm video" nối thêm ngay, không phải hỏi máy chủ
     const recent = Array.isArray(req.data?.recent) ? (req.data.recent as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : [];
-    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer, ...(kidUsedSec !== undefined ? { kidUsedSec } : {}) };
+    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer, ...(kidUsedSec !== undefined ? { kidUsedSec, kidDay } : {}) };
   },
 
   async search(req) {
@@ -335,7 +336,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       if (!d.exists || p.mode !== 'kid') throw new HttpsError('permission-denied', 'Máy này không phải máy của bé.');
       const next = applyTick(d.get('kidWatch') as KidWatch | undefined, Date.now(), addSec);
       tx.update(ref, { kidWatch: next });
-      return { usedSec: next.sec, minutesPerDay: p.minutesPerDay ?? 0 };
+      return { usedSec: next.sec, day: next.day, minutesPerDay: p.minutesPerDay ?? 0 };
     });
   },
 
@@ -511,7 +512,7 @@ async function runWatch(c: Caller, id: string) {
   // Bé hết giờ: không mở video, không ghi lịch sử (0 phút = không giới hạn)
   const kid = await kidState(c);
   if (kid.viewer.mode === 'kid' && kid.viewer.minutesPerDay && kid.usedSec >= kid.viewer.minutesPerDay * 60) {
-    return { video: null, timeUp: true, kidUsedSec: kid.usedSec };
+    return { video: null, timeUp: true, kidUsedSec: kid.usedSec, kidDay: vnDay(Date.now()) };
   }
   const src = getSource();
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);

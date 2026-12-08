@@ -87,7 +87,7 @@ export function bindFeedOwner(s: Session): void {
 /** Nhận trang chủ mới từ máy chủ: nhớ cài đặt, giữ trong bộ nhớ và lưu xuống máy. */
 export function gotFeed(f: Feed): void {
   setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
-  syncServer(f.kidUsedSec);
+  syncServer(f.kidUsedSec, f.kidDay);
   feedCache.feed = f; feedCache.at = Date.now();
   remember(f.videos);
   recordTop(round, f.videos);

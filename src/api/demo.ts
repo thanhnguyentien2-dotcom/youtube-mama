@@ -121,7 +121,7 @@ export function demoApi(): Api {
       const watched = s.role === 'mom' ? s.history.filter((h) => (h.deviceId ?? s.deviceId) === s.deviceId).map((h) => h.video.id) : [];
       const kidUsedSec = me.mode === 'kid' ? kidUsed() : undefined;
       return {
-        ...(kidUsedSec !== undefined ? { kidUsedSec } : {}),
+        ...(kidUsedSec !== undefined ? { kidUsedSec, kidDay: vnDay(Date.now()) } : {}),
         videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed: round.seed, recent: round.recent, watched, limit: 150 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
@@ -149,12 +149,12 @@ export function demoApi(): Api {
       const next = applyTick(s.devices.find((d) => d.id === s.deviceId)?.kidWatch, Date.now(), sec);
       s.devices = s.devices.map((d) => (d.id === s.deviceId ? { ...d, kidWatch: next } : d));
       save();
-      return { usedSec: next.sec, minutesPerDay: me.minutesPerDay ?? 0 };
+      return { usedSec: next.sec, day: next.day, minutesPerDay: me.minutesPerDay ?? 0 };
     },
     async watch(id) {
       await wait(150);
       const me = viewer();
-      if (me.mode === 'kid' && me.minutesPerDay && kidUsed() >= me.minutesPerDay * 60) return { video: null, timeUp: true, kidUsedSec: kidUsed() };
+      if (me.mode === 'kid' && me.minutesPerDay && kidUsed() >= me.minutesPerDay * 60) return { video: null, timeUp: true, kidUsedSec: kidUsed(), kidDay: vnDay(Date.now()) };
       const v = findVideo(id);
       if (!v) return { video: null };
       const [marked] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));

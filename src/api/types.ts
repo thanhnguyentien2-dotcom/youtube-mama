@@ -16,6 +16,8 @@ export interface Feed {
   viewer?: ViewerProfile;
   /** Máy của bé: số giây đã xem hôm nay theo máy chủ */
   kidUsedSec?: number;
+  /** Ngày (giờ Việt Nam, YYYY-MM-DD) của kidUsedSec */
+  kidDay?: string;
 }
 export interface SearchResult {
   videos: VideoItem[];
@@ -42,7 +44,7 @@ export interface Api {
   search(q: string): Promise<SearchResult>;
   watch(videoId: string): Promise<WatchResult>;
   /** Máy của bé báo số giây vừa xem; trả về tổng hôm nay theo máy chủ */
-  kidTick(sec: number): Promise<{ usedSec: number; minutesPerDay: number }>;
+  kidTick(sec: number): Promise<{ usedSec: number; day: string; minutesPerDay: number }>;
   channelPage(channelId: string): Promise<ChannelPage>;
   ask(videoId: string): Promise<void>;
   onAnswers(cb: (qs: Question[]) => void): Unsub;

@@ -1,18 +1,18 @@
-// Giờ xem của bé: đếm trên máy cho nhanh (theo ngày giờ địa phương), đồng thời báo lên máy chủ mỗi 30 giây.
+// Giờ xem của bé: đếm trên máy cho nhanh (theo ngày giờ Việt Nam như máy chủ), đồng thời báo lên máy chủ mỗi 30 giây.
 // Máy chủ mới là bản chính (tính theo ngày giờ Việt Nam): đổi ngày giờ máy hay xoá dữ liệu cũng không làm mới giờ xem.
 import { signal } from './signal.ts';
+import { vnDay } from '../../functions/src/kidTime.ts';
+import { mergeServer } from './kidDay.ts';
 
 const KEY = 'ytm-kid-watch';
 const TICK_MS = 5_000;
 const SYNC_MS = 30_000;
 /** Giây chưa báo lên máy chủ tối đa nhớ lại (máy chủ vốn chỉ nhận ≤120 giây mỗi lần) */
 const MAX_PENDING = 600;
-type Send = (sec: number) => Promise<{ usedSec: number }>;
+type Send = (sec: number) => Promise<{ usedSec: number; day?: string }>;
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-};
+// Cùng cách tính ngày với máy chủ: máy ở múi giờ khác hay gần nửa đêm cũng không lệch ngày
+const today = () => vnDay(Date.now());
 
 function read(): number {
   try {
@@ -27,8 +27,8 @@ export const watchedToday = signal<number>(read());
 /** Đọc lại giờ đã xem (qua ngày mới thì về 0) */
 export const refreshToday = () => { const n = read(); if (n !== watchedToday.get()) watchedToday.set(n); };
 
-function write(n: number) {
-  try { localStorage.setItem(KEY, JSON.stringify({ day: today(), sec: n })); } catch { /* bộ nhớ bị chặn */ }
+function write(n: number, day = today()) {
+  try { localStorage.setItem(KEY, JSON.stringify({ day, sec: n })); } catch { /* bộ nhớ bị chặn */ }
   watchedToday.set(n);
 }
 
@@ -41,11 +41,16 @@ function add(sec: number) {
   write(read() + sec);
 }
 
-/** Máy chủ báo số giây đã xem hôm nay: lấy số lớn hơn giữa máy và máy chủ */
-export function syncServer(usedSec: number | undefined) {
-  if (typeof usedSec !== 'number' || !Number.isFinite(usedSec)) return;
-  const local = read();
-  if (usedSec > local) write(usedSec);
+/** Máy chủ báo số giây đã xem của ngày `day` (giờ VN): ngày mới hơn thì ghi đè, cùng ngày thì lấy số lớn hơn, ngày cũ thì bỏ qua */
+export function syncServer(usedSec: number | undefined, day?: string) {
+  if (typeof usedSec !== 'number') return;
+  let local: { day: string; sec: number } | undefined;
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (typeof p.day === 'string' && typeof p.sec === 'number') local = p;
+  } catch { /* bỏ qua */ }
+  const next = mergeServer(local, usedSec, day, today());
+  if (next) write(next.sec, next.day);
 }
 
 /** Báo giây chưa gửi lên máy chủ. Lỗi (mất mạng...) thì bỏ qua, giữ lại gửi lần sau. */
@@ -53,7 +58,7 @@ function sendPending(send: Send) {
   const n = Math.floor(pending);
   if (inflight || n < 1) return;
   inflight = true; pending -= n;
-  send(n).then((r) => syncServer(r.usedSec), () => { pending = Math.min(MAX_PENDING, pending + n); })
+  send(n).then((r) => syncServer(r.usedSec, r.day), () => { pending = Math.min(MAX_PENDING, pending + n); })
     .finally(() => { inflight = false; });
 }
 
