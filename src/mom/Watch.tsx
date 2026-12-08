@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { VideoItem } from '../../shared/types.ts';
-import { feedCache, useApp, videoCache } from '../lib/ctx.ts';
+import { feedCache, feedRound, gotFeed, useApp, videoCache } from '../lib/ctx.ts';
 import { goHome } from '../lib/router.ts';
 import { ChannelLine, ErrorBox, Loading, riskSpeech, SpeakButton, VideoGrid, WatchSkeleton } from '../components.tsx';
 import { track } from '../lib/motion.ts';
@@ -10,6 +10,7 @@ import { startCounting, syncServer } from '../lib/screenTime.ts';
 import { TimeLeft, TimeUp } from '../kid/Kid.tsx';
 import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
+import { canSpeak, speak, stopSpeaking } from '../lib/speak.ts';
 import { startFor } from '../lib/resume.ts';
 
 /** Chỉ dùng khi chụp ảnh kiểm thử: bản dùng thử vẫn mở trình phát (với YouTube giả) */
@@ -37,11 +38,16 @@ export function MomWatch({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
-    setV(videoCache.get(id)); setFresh(false); setNetErr(false); setOffline(false);
+    setV(videoCache.get(id)); setFresh(false); setNetErr(false); setOffline(false); setTimedUp(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
     track(api.watch(id)).then((r) => {
       if (!alive) return;
-      if (r.timeUp) { syncServer(r.kidUsedSec); setTimedUp(true); return; }
+      if (r.timeUp) {
+        syncServer(r.kidUsedSec); setTimedUp(true);
+        // Lấy lại cài đặt mới nhất: màn "Hết giờ" của cả app sẽ thay màn tạm này
+        api.homeFeed(feedRound()).then((f) => { if (alive) gotFeed(f); }).catch(() => { /* mạng lỗi: giữ màn tạm */ });
+        return;
+      }
       const x = r.video;
       if (x) videoCache.set(id, x);
       setV(x); setFresh(true);
@@ -61,11 +67,12 @@ export function MomWatch({ id }: { id: string }) {
   useEffect(() => (netErr || offline ? onReconnect(() => setRetry((r) => r + 1)) : undefined), [netErr, offline]);
   // Bấm vào video lúc đang mất mạng (trước khi máy chủ kịp trả lời): báo ngay, khỏi chờ
   useEffect(() => { if (!on && !fresh) setOffline(true); }, [on, fresh]);
-  // Hết video: cuộn xuống phần "Xem tiếp" để chọn video khác
+  // Hết video: có gợi ý thì thẻ "Xem tiếp" hiện ngay trên khung phát (Player); không có thì cuộn xuống phần "Xem tiếp"
   const onEnded = () => {
-    const next = document.querySelector('.next');
-    if (next) { next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); toast('Hết video. Chọn video xem tiếp ở dưới nhé.'); }
-  }; // con đổi chế độ khi mẹ đang mở video: kiểm tra lại
+    if (next.length > 0) return;
+    const el = document.querySelector('.next');
+    if (el) { el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); toast('Hết video. Chọn video xem tiếp ở dưới nhé.'); }
+  };
   // Video kênh chưa duyệt lấy từ bộ nhớ tạm: chờ máy chủ xác nhận rồi mới mở trình phát
   // Máy của bé: "đã duyệt" là cho cả nhà, chưa chắc cho bé, nên luôn chờ máy chủ xác nhận
   const canPlay = !!v && (fresh || (!kid && v.risk.level === 'TRUSTED'));
@@ -76,14 +83,16 @@ export function MomWatch({ id }: { id: string }) {
   // Gợi ý xem tiếp: video khác cùng chủ đề trong trang chủ (chỉ kênh con đã chọn)
   const next = v ? nextVideos(v) : [];
   // Nút to, luôn ở cuối màn hình: đóng video về trang chủ (app cũng tự lên bản mới lúc này nếu có)
-  const closeBtn = <button class="big pri close" onClick={goHome}>✕ Đóng video</button>;
+  const closeBtn = kid
+    ? <button class="ctl-btn home" onClick={goHome} aria-label="Về nhà"><span class="emo" aria-hidden="true">🏠</span><span class="cap">Về nhà</span></button>
+    : <button class="big pri close" onClick={goHome}>✕ Đóng video</button>;
 
   if (timedUp) return <TimeUp />;
   return (
     <div class={kid ? "mom kid has-bar" : "mom has-bar"}>
-      <header class="top slim">
+      {!kid && <header class="top slim">
         <button class="back-top" onClick={goHome}>← Về trang chủ</button>
-      </header>
+      </header>}
       <main class="wrap wt">
         {offline ? <OfflineWatch v={v && visibleOffline(v, kid, trustedOnly) ? v : null} kid={kid} /> : v === undefined ? <WatchSkeleton /> : v === null && netErr ? (
           <ErrorBox text="Mạng yếu nên chưa mở được video. Kiểm tra Wi-Fi hoặc 4G rồi bấm Thử lại nhé." onRetry={() => setRetry((r) => r + 1)} onHome={goHome} />
@@ -122,7 +131,7 @@ export function MomWatch({ id }: { id: string }) {
               </>
             ) : canPlay ? (
               // Bảng nút to: lùi / phát / tới, tiếng, và nút Đóng video, luôn ở dưới cùng màn hình
-              <Player id={v.id} title={v.title} thumb={v.thumb} start={start} onEnded={onEnded}>{closeBtn}</Player>
+              <Player id={v.id} title={v.title} thumb={v.thumb} start={start} kid={kid} next={next} onEnded={onEnded}>{closeBtn}</Player>
             ) : (
               <>
                 <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>
@@ -130,11 +139,20 @@ export function MomWatch({ id }: { id: string }) {
               </>
             )}
             {kid && <TimeLeft />}
-            <h2 class="wtitle">{v.title}</h2>
-            <div class="wmeta">
-              <ChannelLine v={v} link />
-              <SpeakButton text={v.title} class="small sec say" label="🔊 Đọc tên" />
-            </div>
+            {kid ? (
+              <>
+                <div class="wtitle-row"><h2 class="wtitle">{v.title}</h2><KidSay text={v.title} /></div>
+                <div class="wmeta"><ChannelLine v={v} link /></div>
+              </>
+            ) : (
+              <>
+                <h2 class="wtitle">{v.title}</h2>
+                <div class="wmeta">
+                  <ChannelLine v={v} link />
+                  <SpeakButton text={v.title} class="small sec say" label="🔊 Đọc tên" />
+                </div>
+              </>
+            )}
             {v.risk.level === 'WARN' && (
               <div class="alert" role="alert">
                 <strong>⚠ Mẹ cẩn thận với video này</strong>
@@ -157,6 +175,19 @@ export function MomWatch({ id }: { id: string }) {
       </main>
     </div>
   );
+}
+
+/** Nút tròn 🔊 cho bé: bấm là máy đọc tên video */
+function KidSay({ text }: { text: string }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => () => stopSpeaking(), []);
+  if (!canSpeak()) return null;
+  const click = () => {
+    if (on) { stopSpeaking(); setOn(false); return; }
+    if (speak(text, () => setOn(false))) setOn(true);
+    else toast('Máy này chưa đọc được tiếng Việt.');
+  };
+  return <button class="say-round" onClick={click} aria-pressed={on} aria-label="Đọc tên video"><span aria-hidden="true">{on ? '⏹' : '🔊'}</span></button>;
 }
 
 function nextVideos(v: VideoItem): VideoItem[] {
