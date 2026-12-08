@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import type { Risk, VideoItem } from '../shared/types.ts';
 import { canSpeak, speak, stopSpeaking } from './lib/speak.ts';
@@ -104,7 +105,7 @@ const spokenDuration = (sec: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60 ? (m % 60) + ' phút' : ''}`.trim() : m ? `${m} phút` : `${Math.round(sec)} giây`;
 };
 
-export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
+export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: ComponentChildren }) {
   if (!videos.length) return <div class="empty">{empty}</div>;
   return <VideoGrid videos={videos} />;
 }
@@ -113,18 +114,28 @@ export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: strin
  * Danh sách hiện từng phần: bấm "Xem thêm video" thì nối thêm video phía dưới, phần đã hiện giữ nguyên.
  * Số video đang hiện được nhớ lại, nên xem xong quay về vẫn thấy đủ như lúc nãy.
  */
-export function PagedVideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
+export function PagedVideoList({ videos, empty, auto = false, end }: { videos: VideoItem[]; empty: ComponentChildren; auto?: boolean; end?: ComponentChildren }) {
   const [, rerender] = useState(0);
   const n = feedCache.shown;
-  const more = () => { feedCache.shown = n + FEED_PAGE; rerender((x) => x + 1); };
+  const more = () => { feedCache.shown = feedCache.shown + FEED_PAGE; rerender((x) => x + 1); };
+  const sentinel = useRef<HTMLDivElement>(null);
+  const hasMore = videos.length > n;
+  const useIO = auto && typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!useIO || !el || !hasMore) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [useIO, hasMore, n]);
   if (!videos.length) return <div class="empty">{empty}</div>;
   return (
     <>
       <VideoList videos={videos.slice(0, n)} empty={empty} />
       <div class="more">
-        {videos.length > n
-          ? <button class="big sec" onClick={more}>Xem thêm video ↓</button>
-          : <p class="note">Đã hết video. Lần sau mở app sẽ có thứ tự mới.</p>}
+        {hasMore
+          ? (useIO ? <div ref={sentinel} class="sentinel" aria-hidden="true" /> : <button class="big sec" onClick={more}>Xem thêm video ↓</button>)
+          : (end ?? <p class="note">Đã hết video. Lần sau mở app sẽ có thứ tự mới.</p>)}
       </div>
     </>
   );

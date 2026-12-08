@@ -732,3 +732,33 @@ body:has(.actbar.ctl) .demobar { bottom: calc(172px + env(safe-area-inset-bottom
 .resume-go .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-go .at { font-weight: 700; }
 .resume-x { flex: none; width: 56px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font-size: 22px; cursor: pointer; }
+
+/* ===== UI5-A: đồng hồ bé + trang chủ bé ===== */
+.timeleft.meter { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; }
+.timeleft.meter .tl-txt { flex: none; font-size: 18px; font-weight: 800; white-space: nowrap; }
+.timeleft.meter .tl-bar { flex: 1; height: 14px; border-radius: 999px; background: rgba(255,255,255,.35); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.timeleft.meter .tl-fill { display: block; height: 100%; border-radius: 999px; background: #2e7d32; transition: width .5s; }
+.timeleft.meter.amber .tl-fill { background: #f9a825; }
+.timeleft.meter.red .tl-fill { background: #c62828; }
+.wt .timeleft.meter .tl-txt { color: var(--ink, #222); }
+.wt .timeleft.meter .tl-bar { background: rgba(0,0,0,.12); }
+.windown { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: #ffe082; color: #3e2700; font-size: 20px; font-weight: 800; line-height: 1.3; text-align: center; border-top: 3px solid #f9a825; }
+.kid .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kid .card h3 { font-size: 16px; font-weight: 600; line-height: 1.3; margin: 8px 2px 2px; -webkit-line-clamp: 2; }
+.kid .card .th, .kid .card .th img { border-radius: 16px; }
+.kid .card:active { transform: scale(.96); }
+.kid .more { padding-bottom: 96px; }
+.kid .sentinel { height: 8px; width: 100%; }
+.kid-end { text-align: center; padding: 8px 0 24px; }
+.kid-end-ico { font-size: 48px; line-height: 1; }
+.kid-end-t { font-size: 22px; font-weight: 800; margin: 10px 0 16px; }
+.kid .big.kid-shuffle { min-height: 64px; font-size: 20px; width: 100%; max-width: 360px; }
+.kid-empty-ico { font-size: 72px; line-height: 1; margin-bottom: 10px; }
+.timeup .big.kid-listen { min-height: 64px; margin: 16px auto 0; }
+.timeup .tiles { display: flex; justify-content: center; gap: 14px; margin: 28px 0 8px; }
+.timeup .tiles span { width: 72px; height: 72px; display: grid; place-items: center; font-size: 40px; border-radius: 20px; background: rgba(0,0,0,.06); }
+.timeup p.adult { font-size: 15px; margin-top: 28px; }
+@media (prefers-reduced-motion: reduce) {
+  .timeleft.meter .tl-fill { transition: none; }
+  .kid .card:active { transform: none; }
+}
