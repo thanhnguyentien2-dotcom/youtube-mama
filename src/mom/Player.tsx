@@ -3,6 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import 'plyr/dist/plyr.css';
 import { isIOS } from '../lib/device.ts';
 import { clearSpot, saveSpot } from '../lib/resume.ts';
+import type { VideoItem } from '../../shared/types.ts';
+import { thumbOf } from '../lib/thumb.ts';
+import { navigate } from '../lib/router.ts';
+import { remember } from '../lib/ctx.ts';
+
+/** Chỉ khi chụp ảnh kiểm thử: không tải YouTube, có window.__ytmEnd() để giả lập "hết video" */
+const TEST_PLAYER = import.meta.env.VITE_TEST_PLAYER === '1';
 
 // Trình phát YouTube dùng thư viện Plyr: nút to, tua 10 giây, phóng to toàn màn hình chạy được cả trên iPhone.
 const I18N = {
@@ -22,7 +29,7 @@ const I18N = {
 type Phase = 'loading' | 'playing' | 'muted' | 'tap' | 'back';
 
 /** start: phát từ giây này (xem tiếp chỗ đang xem dở) */
-export function Player({ id, title, thumb, start = 0, onEnded, children }: { id: string; title: string; thumb?: string; start?: number; onEnded?: () => void; children?: ComponentChildren }) {
+export function Player({ id, title, thumb, start = 0, kid = false, next = [], onEnded, children }: { id: string; title: string; thumb?: string; start?: number; kid?: boolean; next?: VideoItem[]; onEnded?: () => void; children?: ComponentChildren }) {
   const ended = useRef(onEnded);
   ended.current = onEnded;
   const info = useRef({ title, thumb, start });
@@ -36,13 +43,24 @@ export function Player({ id, title, thumb, start = 0, onEnded, children }: { id:
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(isIOS());
   const [vol, setVol] = useState(1);
+  /** Xem hết video: hiện thẻ "Xem tiếp / Xem lại" phủ lên khung phát */
+  const [done, setDone] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const showCard = done && next.length > 0;
 
   useEffect(() => {
     let plyr: any;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const offs: (() => void)[] = [];
     let alive = true;
-    setNative(false); setPhase('loading'); setPaused(true); setMuted(isIOS());
+    setNative(false); setPhase('loading'); setPaused(true); setMuted(isIOS()); setDone(false);
+    if (TEST_PLAYER) {
+      // Trình phát giả cho ảnh kiểm thử
+      setPhase('playing'); setPaused(false);
+      if (host.current) { host.current.style.aspectRatio = '16 / 9'; host.current.style.background = `#222 url("${info.current.thumb ?? ''}") center / cover`; }
+      (window as any).__ytmEnd = () => { setPaused(true); setDone(true); ended.current?.(); };
+      return () => { delete (window as any).__ytmEnd; };
+    }
     // iPhone chỉ cho tự phát khi tắt tiếng: phát không tiếng ngay, khỏi chờ thử có tiếng
     const startMuted = isIOS();
     import('plyr').then(({ default: Plyr }) => {
@@ -91,10 +109,16 @@ export function Player({ id, title, thumb, start = 0, onEnded, children }: { id:
           check(2500, () => { if (!started && !isPlaying()) setPhase('tap'); });
         });
       });
-      plyr.on('play', () => alive && setPaused(false));
+      plyr.on('play', () => { if (alive) { setPaused(false); setDone(false); } });
       plyr.on('pause', () => alive && setPaused(true));
       plyr.on('volumechange', () => { if (alive) { setMuted(!!plyr.muted); setVol(plyr.volume ?? 1); } });
-      plyr.on('ended', () => { clearSpot(id); if (alive) { setPaused(true); ended.current?.(); } });
+      plyr.on('ended', () => {
+        clearSpot(id);
+        if (!alive) return;
+        // Đang phóng to toàn màn hình thì thu nhỏ lại, để thẻ "Xem tiếp" không bị che
+        try { if (plyr.fullscreen?.active) plyr.fullscreen.exit(); } catch { /* */ }
+        setPaused(true); setDone(true); ended.current?.();
+      });
 
       // Nhớ chỗ đang xem: iPhone dừng video khi mẹ thoát app hay khoá máy (YouTube không cho phát ngầm),
       // quay lại là xem tiếp đúng chỗ, kể cả khi máy đã tắt hẳn app.
@@ -136,6 +160,16 @@ export function Player({ id, title, thumb, start = 0, onEnded, children }: { id:
       if (document.visibilityState === 'visible') clearSpot(id);
       plyrRef.current = null; try { plyr?.destroy(); } catch { /* */ } };
   }, [id]);
+
+  // Thẻ hết video hiện ra: đưa tiêu điểm vào nút "Xem tiếp" đầu tiên
+  useEffect(() => { if (showCard) cardRef.current?.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true }); }, [showCard]);
+  const replay = () => {
+    setDone(false);
+    const x = plyrRef.current;
+    if (!x) return;
+    try { x.currentTime = 0; x.play(); } catch { /* */ }
+  };
+  const goNext = (v: VideoItem) => { remember([v]); navigate('/xem/' + encodeURIComponent(v.id)); };
 
   // Chạm vào video: bật tiếng và phát
   const playWithSound = () => {
@@ -183,7 +217,19 @@ export function Player({ id, title, thumb, start = 0, onEnded, children }: { id:
   };
   const soundOff = muted || phase === 'muted';
   const ios = isIOS();
-  const bar = (
+  const bar = kid ? (
+    // Máy của bé: một hàng 3 nút to, icon trước chữ sau (bé chưa đọc rành): lùi, phát / dừng, về nhà
+    <div class="actbar ctl kidbar" role="group" aria-label="Nút điều khiển video">
+      <div class="ctl-row">
+        <button class="ctl-btn" onClick={() => seek(-10)} aria-label="Lùi 10 giây"><Ico d="M11 7 5 12l6 5zM19 7l-6 5 6 5z" /><span class="cap">Lùi</span></button>
+        <button class="ctl-btn main" onClick={playPause} aria-pressed={!paused} aria-label={paused ? 'Phát' : 'Tạm dừng'}>
+          {paused ? <Ico d="M8 5v14l11-7z" /> : <Ico d="M7 5h4v14H7zM13 5h4v14h-4z" />}
+          <span class="cap">{paused ? 'Phát' : 'Dừng'}</span>
+        </button>
+        {children}
+      </div>
+    </div>
+  ) : (
     <div class="actbar ctl" role="group" aria-label="Nút điều khiển video">
       <div class="ctl-row">
         <button class="ctl-btn" onClick={() => seek(-10)}><Ico d="M11 7 5 12l6 5zM19 7l-6 5 6 5z" /><span>Lùi 10 giây</span></button>
@@ -237,6 +283,25 @@ export function Player({ id, title, thumb, start = 0, onEnded, children }: { id:
       )}
       {phase === 'back' && <button class="player-tap" onClick={playWithSound}><span class="big" aria-hidden="true">▶</span> Chạm để xem tiếp</button>}
       {phase === 'tap' && <button class="player-tap" onClick={playWithSound}><span class="big" aria-hidden="true">▶</span> Chạm để xem</button>}
+      {showCard && (
+        <div class={'endcard' + (kid ? ' kid' : '')} role="dialog" aria-label="Hết video" ref={cardRef}>
+          {kid ? (
+            <div class="end-pair">
+              {next.slice(0, 2).map((v, i) => (
+                <button key={v.id} class="end-thumb" data-first={i === 0 ? '' : undefined} aria-label={'Xem tiếp: ' + v.title} onClick={() => goNext(v)}>
+                  <img src={thumbOf(v)} alt="" loading="lazy" /><span class="play" aria-hidden="true">▶</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button class="end-next" data-first onClick={() => goNext(next[0])}>
+              <img src={thumbOf(next[0])} alt="" loading="lazy" />
+              <span class="txt"><b>▶ Xem tiếp</b><span class="t">{next[0].title}</span></span>
+            </button>
+          )}
+          <button class="end-again" onClick={replay}>↻ Xem lại</button>
+        </div>
+      )}
     </div>
     {bar}
     </>
