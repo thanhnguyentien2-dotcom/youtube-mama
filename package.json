@@ -9,7 +9,7 @@
     "build:demo": "vite build --mode demo",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
-    "test": "node --experimental-strip-types --test shared/risk.test.ts shared/viewer.test.ts shared/feedMix.test.ts src/lib/offline.test.ts src/lib/feedRound.test.ts"
+    "test": "node --experimental-strip-types --test shared/risk.test.ts shared/viewer.test.ts shared/feedMix.test.ts src/lib/offline.test.ts src/lib/feedRound.test.ts src/lib/resume.test.ts"
   },
   "dependencies": {
     "firebase": "^12.4.0",

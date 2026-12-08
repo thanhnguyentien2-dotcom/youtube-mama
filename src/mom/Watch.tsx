@@ -9,6 +9,7 @@ import { startCounting } from '../lib/screenTime.ts';
 import { TimeLeft } from '../kid/Kid.tsx';
 import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
+import { startFor } from '../lib/resume.ts';
 
 /** Chỉ dùng khi chụp ảnh kiểm thử: bản dùng thử vẫn mở trình phát (với YouTube giả) */
 const TEST_PLAYER = import.meta.env.VITE_TEST_PLAYER === '1';
@@ -28,6 +29,8 @@ export function MomWatch({ id }: { id: string }) {
   // Máy của bé: chỉ video bố mẹ chọn cho bé
   const kid = session.role === 'mom' && isKid(prefs);
   const trustedOnly = prefs.trustedOnly || kid;
+  // Mở lại video đang xem dở (thoát app giữa chừng): phát tiếp từ chỗ đó
+  const [start] = useState(() => startFor(id));
 
   useEffect(() => {
     let alive = true;
@@ -109,7 +112,7 @@ export function MomWatch({ id }: { id: string }) {
               </>
             ) : canPlay ? (
               // Bảng nút to: lùi / phát / tới, tiếng, và nút Đóng video, luôn ở dưới cùng màn hình
-              <Player id={v.id} title={v.title} thumb={v.thumb} onEnded={onEnded}>{closeBtn}</Player>
+              <Player id={v.id} title={v.title} thumb={v.thumb} start={start} onEnded={onEnded}>{closeBtn}</Player>
             ) : (
               <>
                 <div class="player"><div class="ph"><Loading text="Đang kiểm tra video…" /></div></div>
