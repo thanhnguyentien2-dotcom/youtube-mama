@@ -157,7 +157,12 @@ export interface LinkedDevice {
   appVersion?: string;
   /** Ai xem trên máy này: người lớn tuổi (mặc định) hay trẻ em */
   profile?: ViewerProfile;
+  /** Máy của bé: số giây đã xem trong ngày (giờ Việt Nam), máy chủ cộng dồn */
+  kidWatch?: { day: string; sec: number; lastAt: number };
 }
+
+/** Kết quả mở một video. timeUp: máy của bé đã hết giờ xem hôm nay. */
+export interface WatchResult { video: VideoItem | null; timeUp?: boolean; kidUsedSec?: number }
 
 // ---------- Hồ sơ người xem: mỗi máy đã nối là một người xem ----------
 

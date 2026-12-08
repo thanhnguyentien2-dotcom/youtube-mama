@@ -10,6 +10,7 @@ import {
   type TrustedChannel, type VideoInfo, type VideoItem, type ViewerProfile,
 } from '../../shared/types.ts';
 import type { Api, Role } from './types.ts';
+import { applyTick, vnDay } from '../../functions/src/kidTime.ts';
 import { enabledStrictTopics, markUnapproved, matchesQuery, rankForMom } from '../../shared/topics.ts';
 
 interface State {
@@ -77,6 +78,10 @@ export function demoApi(): Api {
   };
   const findVideo = (id: string) => videos.find((v) => v.id === id);
   const viewer = (): ViewerProfile => (s.role === 'mom' ? viewerOf(s.devices.find((d) => d.id === s.deviceId)?.profile) : SENIOR);
+  const kidUsed = () => {
+    const w = s.devices.find((d) => d.id === s.deviceId)?.kidWatch;
+    return w && w.day === vnDay(Date.now()) ? w.sec : 0;
+  };
   const ensureKids = () => { if (!s.family.categories.includes(KIDS_CATEGORY)) s.family = { ...s.family, categories: [...s.family.categories, KIDS_CATEGORY] }; };
 
   const resolve = (input: string): ChannelInfo | undefined => {
@@ -114,7 +119,9 @@ export function demoApi(): Api {
       const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE');
       const me = viewer();
       const watched = s.role === 'mom' ? s.history.filter((h) => (h.deviceId ?? s.deviceId) === s.deviceId).map((h) => h.video.id) : [];
+      const kidUsedSec = me.mode === 'kid' ? kidUsed() : undefined;
       return {
+        ...(kidUsedSec !== undefined ? { kidUsedSec } : {}),
         videos: mixFeed(list.filter((v) => channelFitsViewer(v.categories, me)), { seed: round.seed, recent: round.recent, watched, limit: 150 }), viewer: me, categories: s.family.categories, childName: s.family.childName,
         trustedOnly: s.family.settings?.trustedOnly === true, textSize: textSizeOf(s.family.settings?.textSize),
       };
@@ -136,17 +143,27 @@ export function demoApi(): Api {
       const marked = markUnapproved(visible, q, enabledStrictTopics(s.family.settings));
       return { videos: rankForMom([...fromTrusted, ...marked]).filter((v) => channelFitsViewer(v.categories, me)), hiddenCount: all.length - visible.length };
     },
+    async kidTick(sec) {
+      const me = viewer();
+      if (s.role !== 'mom' || me.mode !== 'kid') throw new Error('Máy này không phải máy của bé.');
+      const next = applyTick(s.devices.find((d) => d.id === s.deviceId)?.kidWatch, Date.now(), sec);
+      s.devices = s.devices.map((d) => (d.id === s.deviceId ? { ...d, kidWatch: next } : d));
+      save();
+      return { usedSec: next.sec, minutesPerDay: me.minutesPerDay ?? 0 };
+    },
     async watch(id) {
       await wait(150);
+      const me = viewer();
+      if (me.mode === 'kid' && me.minutesPerDay && kidUsed() >= me.minutesPerDay * 60) return { video: null, timeUp: true, kidUsedSec: kidUsed() };
       const v = findVideo(id);
-      if (!v) return null;
+      if (!v) return { video: null };
       const [marked] = markUnapproved([assess(v)], '', enabledStrictTopics(s.family.settings));
       const item = viewer().mode === 'kid' ? kidLocked(marked) : s.family.settings?.trustedOnly ? notApproved(marked) : marked;
       if (s.role === 'mom' && item.risk.level !== 'HIDE' && !s.history.some((h) => h.video.id === id && (h.deviceId ?? s.deviceId) === s.deviceId && h.watchedAt > Date.now() - 6 * 3_600_000)) {
         s.history = [{ id: uid(), video: item, watchedAt: Date.now(), deviceId: s.deviceId }, ...s.history].slice(0, 150);
         save();
       }
-      return item;
+      return { video: item };
     },
     async channelPage(id) {
       await wait(300);

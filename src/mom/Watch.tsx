@@ -6,8 +6,8 @@ import { ChannelLine, ErrorBox, Loading, riskSpeech, SpeakButton, VideoGrid, Wat
 import { track } from '../lib/motion.ts';
 import { Player } from './Player.tsx';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
-import { startCounting } from '../lib/screenTime.ts';
-import { TimeLeft } from '../kid/Kid.tsx';
+import { startCounting, syncServer } from '../lib/screenTime.ts';
+import { TimeLeft, TimeUp } from '../kid/Kid.tsx';
 import { online, onReconnect } from '../lib/net.ts';
 import { toast } from '../lib/toast.ts';
 import { startFor } from '../lib/resume.ts';
@@ -26,6 +26,8 @@ export function MomWatch({ id }: { id: string }) {
   const [offline, setOffline] = useState(false);
   const on = online.use();
   const [retry, setRetry] = useState(0);
+  /** Máy chủ báo bé hết giờ xem hôm nay */
+  const [timedUp, setTimedUp] = useState(false);
   const prefs = momPrefs.use();
   // Máy của bé: chỉ video bố mẹ chọn cho bé
   const kid = session.role === 'mom' && isKid(prefs);
@@ -37,7 +39,13 @@ export function MomWatch({ id }: { id: string }) {
     let alive = true;
     setV(videoCache.get(id)); setFresh(false); setNetErr(false); setOffline(false);
     // Luôn hỏi máy chủ: chấm điểm mới nhất + ghi lịch sử xem
-    track(api.watch(id)).then((x) => { if (alive) { if (x) videoCache.set(id, x); setV(x); setFresh(true); } })
+    track(api.watch(id)).then((r) => {
+      if (!alive) return;
+      if (r.timeUp) { syncServer(r.kidUsedSec); setTimedUp(true); return; }
+      const x = r.video;
+      if (x) videoCache.set(id, x);
+      setV(x); setFresh(true);
+    })
       .catch(() => {
         if (!alive) return;
         const cached = videoCache.get(id);
@@ -63,13 +71,14 @@ export function MomWatch({ id }: { id: string }) {
   const canPlay = !!v && (fresh || (!kid && v.risk.level === 'TRUSTED'));
   const playing = kid && canPlay && v!.risk.level !== 'HIDE';
   // Bé đang xem: đếm giờ xem hôm nay
-  useEffect(() => (playing ? startCounting() : undefined), [playing]);
+  useEffect(() => (playing ? startCounting((sec) => api.kidTick(sec)) : undefined), [playing]);
 
   // Gợi ý xem tiếp: video khác cùng chủ đề trong trang chủ (chỉ kênh con đã chọn)
   const next = v ? nextVideos(v) : [];
   // Nút to, luôn ở cuối màn hình: đóng video về trang chủ (app cũng tự lên bản mới lúc này nếu có)
   const closeBtn = <button class="big pri close" onClick={goHome}>✕ Đóng video</button>;
 
+  if (timedUp) return <TimeUp />;
   return (
     <div class={kid ? "mom kid has-bar" : "mom has-bar"}>
       <header class="top slim">
