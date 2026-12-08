@@ -18,6 +18,7 @@ import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
 import { notifyChild } from './push.ts';
 import * as logger from 'firebase-functions/logger';
+import { applyTick, vnDay, type KidWatch } from './kidTime.ts';
 import { clientIp, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
 
 initializeApp();
@@ -278,6 +279,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now(), ...(v ? { appVersion: v } : {}) }, { merge: true }).catch(() => {});
     }
     const viewer = await viewerProfile(c);
+    const kidUsedSec = viewer.mode === 'kid' ? (await kidState(c)).usedSec : undefined;
     // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính, rồi lọc theo người xem
     const feed = await singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
@@ -299,7 +301,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const mine = feed.videos.filter((v) => channelFitsViewer(v.categories, viewer));
     // Gửi sẵn 150 video (đã rút gọn mô tả) để nút "Xem thêm video" nối thêm ngay, không phải hỏi máy chủ
     const recent = Array.isArray(req.data?.recent) ? (req.data.recent as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : [];
-    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer };
+    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer, ...(kidUsedSec !== undefined ? { kidUsedSec } : {}) };
   },
 
   async search(req) {
@@ -315,6 +317,23 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const id = videoIdOf(req.data?.videoId);
     // Bấm mở hai lần: không ghi lịch sử / báo con hai lần
     return singleFlight(`watch:${c.uid}:${id}`, () => runWatch(c, id));
+  },
+
+  /** Máy của bé báo số giây vừa xem; máy chủ cộng dồn theo ngày (giờ Việt Nam) và trả về tổng hôm nay */
+  async kidTick(req) {
+    const c = await caller(req);
+    if (c.role !== 'mom') throw new HttpsError('permission-denied', 'Chỉ máy của bé mới báo giờ xem.');
+    await limit(`kidtick:${c.uid}`, 12, MINUTE, 'Báo giờ xem quá nhanh, đợi một chút nhé.');
+    const addSec = Number(req.data?.sec);
+    const ref = fam(c.familyId).collection('devices').doc(c.uid);
+    return db.runTransaction(async (tx) => {
+      const d = await tx.get(ref);
+      const p = viewerOf(d.get('profile'));
+      if (!d.exists || p.mode !== 'kid') throw new HttpsError('permission-denied', 'Máy này không phải máy của bé.');
+      const next = applyTick(d.get('kidWatch') as KidWatch | undefined, Date.now(), addSec);
+      tx.update(ref, { kidWatch: next });
+      return { usedSec: next.sec, minutesPerDay: p.minutesPerDay ?? 0 };
+    });
   },
 
   /** Mẹ bấm "Hỏi con video này" */
@@ -476,14 +495,27 @@ async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> 
   return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
+/** Hồ sơ và số giây bé đã xem hôm nay (0 nếu doc ghi ngày khác) của máy đang gọi */
+async function kidState(c: Caller): Promise<{ viewer: ViewerProfile; usedSec: number }> {
+  if (c.role !== 'mom') return { viewer: SENIOR, usedSec: 0 };
+  const d = await fam(c.familyId).collection('devices').doc(c.uid).get();
+  const kw = d.get('kidWatch') as KidWatch | undefined;
+  return { viewer: viewerOf(d.get('profile')), usedSec: kw && kw.day === vnDay(Date.now()) && Number.isFinite(kw.sec) ? kw.sec : 0 };
+}
+
 async function runWatch(c: Caller, id: string) {
+  // Bé hết giờ: không mở video, không ghi lịch sử (0 phút = không giới hạn)
+  const kid = await kidState(c);
+  if (kid.viewer.mode === 'kid' && kid.viewer.minutesPerDay && kid.usedSec >= kid.viewer.minutesPerDay * 60) {
+    return { video: null, timeUp: true, kidUsedSec: kid.usedSec };
+  }
   const src = getSource();
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
   const [scored] = await assess(src, [v], ctx, true);
   const [marked] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
-  const viewer = await viewerProfile(c);
+  const viewer = kid.viewer;
   const item = viewer.mode === 'kid' ? kidLocked(marked)
     : ctx.family.settings?.trustedOnly === true ? notApproved(marked) : marked;
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {

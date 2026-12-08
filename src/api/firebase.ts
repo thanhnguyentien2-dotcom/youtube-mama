@@ -120,7 +120,8 @@ export function firebaseApi(config: FirebaseOptions): Api {
 
     homeFeed: (round) => call('homeFeed', { seed: round?.seed, recent: round?.recent, v: __BUILD_ID__ }),
     search: (q) => call('search', { q }),
-    watch: async (videoId) => (await call<{ video: any }>('watch', { videoId })).video,
+    watch: (videoId) => call('watch', { videoId }),
+    kidTick: (sec) => call('kidTick', { sec }),
     ask: async (videoId) => { await call('ask', { videoId }); },
     onAnswers(cb) {
       return onSnapshot(query(collection(...fam('questions')), where('momUnseen', '==', true)),

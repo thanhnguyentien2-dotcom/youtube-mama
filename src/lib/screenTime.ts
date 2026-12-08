@@ -1,9 +1,13 @@
-// Giờ xem của bé, đếm trên máy này theo ngày (giờ địa phương).
-// Bước đầu chỉ đếm trên máy; bước sau sẽ đếm trên máy chủ để không lách được bằng cách xoá dữ liệu.
+// Giờ xem của bé: đếm trên máy cho nhanh (theo ngày giờ địa phương), đồng thời báo lên máy chủ mỗi 30 giây.
+// Máy chủ mới là bản chính (tính theo ngày giờ Việt Nam): đổi ngày giờ máy hay xoá dữ liệu cũng không làm mới giờ xem.
 import { signal } from './signal.ts';
 
 const KEY = 'ytm-kid-watch';
 const TICK_MS = 5_000;
+const SYNC_MS = 30_000;
+/** Giây chưa báo lên máy chủ tối đa nhớ lại (máy chủ vốn chỉ nhận ≤120 giây mỗi lần) */
+const MAX_PENDING = 600;
+type Send = (sec: number) => Promise<{ usedSec: number }>;
 
 const today = () => {
   const d = new Date();
@@ -23,28 +27,58 @@ export const watchedToday = signal<number>(read());
 /** Đọc lại giờ đã xem (qua ngày mới thì về 0) */
 export const refreshToday = () => { const n = read(); if (n !== watchedToday.get()) watchedToday.set(n); };
 
-function add(sec: number) {
-  if (sec <= 0) return;
-  const n = read() + sec;
+function write(n: number) {
   try { localStorage.setItem(KEY, JSON.stringify({ day: today(), sec: n })); } catch { /* bộ nhớ bị chặn */ }
   watchedToday.set(n);
+}
+
+let pending = 0;
+let inflight = false;
+
+function add(sec: number) {
+  if (sec <= 0) return;
+  pending = Math.min(MAX_PENDING, pending + sec);
+  write(read() + sec);
+}
+
+/** Máy chủ báo số giây đã xem hôm nay: lấy số lớn hơn giữa máy và máy chủ */
+export function syncServer(usedSec: number | undefined) {
+  if (typeof usedSec !== 'number' || !Number.isFinite(usedSec)) return;
+  const local = read();
+  if (usedSec > local) write(usedSec);
+}
+
+/** Báo giây chưa gửi lên máy chủ. Lỗi (mất mạng...) thì bỏ qua, giữ lại gửi lần sau. */
+function sendPending(send: Send) {
+  const n = Math.floor(pending);
+  if (inflight || n < 1) return;
+  inflight = true; pending -= n;
+  send(n).then((r) => syncServer(r.usedSec), () => { pending = Math.min(MAX_PENDING, pending + n); })
+    .finally(() => { inflight = false; });
 }
 
 /**
  * Đếm giờ khi bé ở màn xem video và app đang hiện trên màn hình. Cộng đúng thời gian thật (kể cả lần xem ngắn),
  * ghi lại mỗi 5 giây, khi app bị ẩn và khi rời màn xem. Trả về hàm dừng đếm.
  */
-export function startCounting(): () => void {
+export function startCounting(send?: Send): () => void {
   refreshToday();
   let since = document.visibilityState === 'visible' ? Date.now() : 0;
   const flush = () => { if (since) { const now = Date.now(); add((now - since) / 1000); since = now; } };
   const onVis = () => {
     if (document.visibilityState === 'visible') { refreshToday(); since = Date.now(); }
-    else { flush(); since = 0; }
+    else { flush(); if (send) sendPending(send); since = 0; }
   };
   document.addEventListener('visibilitychange', onVis);
+  const report = () => { flush(); if (send) sendPending(send); };
+  const onHide = () => { if (send) { flush(); sendPending(send); } };
   const t = setInterval(flush, TICK_MS);
-  return () => { flush(); since = 0; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  const s = send ? setInterval(report, SYNC_MS) : undefined;
+  addEventListener('pagehide', onHide);
+  return () => {
+    report(); since = 0; clearInterval(t); clearInterval(s); removeEventListener('pagehide', onHide);
+    document.removeEventListener('visibilitychange', onVis);
+  };
 }
 
 /** Hết giờ chưa (0 phút = không giới hạn) */
