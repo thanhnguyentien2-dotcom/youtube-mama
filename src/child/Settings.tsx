@@ -7,7 +7,7 @@ import type { PushState } from '../api/types.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock } from '../lib/time.ts';
 import { toast } from '../lib/toast.ts';
-import { replace, useRoute } from '../lib/router.ts';
+import { navigate, replace, useRoute } from '../lib/router.ts';
 import { deviceIcon, oldApp, quiet, seenText } from './viewers.ts';
 import { enabledStrictTopics, STRICT_TOPICS } from '../../shared/topics.ts';
 
@@ -35,6 +35,8 @@ function LinkDevice() {
   const { api } = useApp();
   const route = useRoute();
   const devices = useLive<LinkedDevice[]>((cb) => api.onDevices(cb));
+  const trusted = useLive<TrustedChannel[]>((cb) => api.onTrusted(cb));
+  const noKidChannels = trusted != null && !trusted.some((t) => t.categories.includes(KIDS_CATEGORY));
   const focus = route.query.get('may') ?? '';
   const [openLink, setOpenLink] = useState(route.query.has('noi'));
   const linkRef = useRef<HTMLDivElement>(null);
@@ -87,6 +89,12 @@ function LinkDevice() {
           <ModePicker value={mode} disabled={busy} onChange={(m) => { setMode(m); setCode(null); }} />
           {mode === 'kid' && (
             <p class="muted">Mặc định bé xem {DEFAULT_KID_MINUTES} phút mỗi ngày, đổi được sau khi nối. Nhớ vào mục Kênh, gắn chủ đề “{KIDS_CATEGORY}” cho các kênh dành cho bé.</p>
+          )}
+          {mode === 'kid' && noKidChannels && (
+            <div class="kidwarn" role="note">
+              <p>Chưa có kênh nào cho bé. Máy của bé sẽ trống cho tới khi bạn thêm kênh có chủ đề “{KIDS_CATEGORY}”.</p>
+              <button class="btn small" onClick={() => navigate('/con/kenh?chu-de=thieu-nhi')}>Thêm kênh cho bé</button>
+            </div>
           )}
           <p class="lbl">2. Làm trên máy {mode === 'kid' ? 'của bé' : 'của ông bà'}</p>
           <ol class="steps">

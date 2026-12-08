@@ -732,3 +732,9 @@ body:has(.actbar.ctl) .demobar { bottom: calc(172px + env(safe-area-inset-bottom
 .resume-go .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-go .at { font-weight: 700; }
 .resume-x { flex: none; width: 56px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font-size: 22px; cursor: pointer; }
+
+/* ===== UI5-C: quản lý chuẩn bị kênh cho bé ===== */
+.nohint { margin: 8px 0 0; font-size: 15px; line-height: 1.4; color: var(--mute); }
+.kidwarn { margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--warn); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+.kidwarn p { margin: 0 0 10px; }
+.kidwarn .btn { min-height: 44px; min-width: 44px; }
