@@ -10,6 +10,7 @@ import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
 import { warmPlayer } from '../lib/warmPlayer.ts';
 import { clearSpot, clock, getSpot } from '../lib/resume.ts';
+import { who, Who, kin, Kin } from '../lib/who.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
@@ -67,7 +68,7 @@ export function MomHome() {
       <PullToRefresh onRefresh={pullRefresh} />
       <header class="top">
         <h1>YouTube Mama</h1>
-        {trustedOnly ? <p class="sub">Video từ các kênh {childOf(feed?.childName)} đã chọn cho mẹ</p> : <SearchBox />}
+        {trustedOnly ? <p class="sub">Video từ các kênh {childOf(feed?.childName)} đã chọn cho {who()}</p> : <SearchBox />}
         {session.role === 'child' && <button class="linkish" onClick={() => navigate('/con')}>← Về trang quản lý của con</button>}
       </header>
       {cats.length > 2 && (
@@ -78,7 +79,7 @@ export function MomHome() {
       <main class="wrap">
         <AnswerBanners />
         <ResumeBanner />
-        {/* Lần đầu mở app: 3 bước dùng, bấm "Mẹ hiểu rồi" là ẩn */}
+        {/* Lần đầu mở app: 3 bước dùng, bấm nút "hiểu rồi" là ẩn */}
         {videos.length > 0 && <FirstTip />}
         {api.demo && !trustedOnly && (
           <div class="try">Thử tìm:{DEMO_SEARCH_SUGGESTIONS.map((w) => (
@@ -91,7 +92,7 @@ export function MomHome() {
         ) : !feed ? <SkeletonList /> : (
           <>
             {err && (on ? <p class="note" role="alert">{err}</p> : <p class="note saved" role="status">Đây là video đã lưu trên máy từ lần trước. Xem video cần có mạng, có mạng lại app sẽ tự cập nhật.</p>)}
-            <PagedVideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || 'Con'} chưa chọn kênh nào. Mẹ nhờ con thêm kênh nhé.`} />
+            <PagedVideoList videos={shown} empty={videos.length ? 'Chủ đề này chưa có video mới.' : `${feed.childName || Kin()} chưa chọn kênh nào. ${Who()} nhờ ${kin()} thêm kênh nhé.`} />
           </>
         )}
       </main>
@@ -100,7 +101,7 @@ export function MomHome() {
 }
 
 /** Tên mẹ gọi con, viết thường nếu chỉ là "Con" để đứng giữa câu. */
-const childOf = (name?: string) => (!name || name.toLowerCase() === 'con' ? 'con' : name);
+const childOf = (name?: string) => (!name || name.toLowerCase() === 'con' ? kin() : name);
 
 /** Mẹ thoát app giữa chừng lúc đang xem (iPhone dừng video): nút to xem tiếp đúng chỗ đó */
 function ResumeBanner() {

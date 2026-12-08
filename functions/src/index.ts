@@ -18,7 +18,8 @@ import { demoSource, youtubeSource, type Source } from './source.ts';
 import { analyze } from './gemini.ts';
 import { notifyChild } from './push.ts';
 import * as logger from 'firebase-functions/logger';
-import { clientIp, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
+import { applyTick, vnDay, type KidWatch } from './kidTime.ts';
+import { clientIp, DAY, guarded, HOUR_MS, limit, MINUTE, singleFlight, tryConsume, used } from './guard.ts';
 
 initializeApp();
 const db = getFirestore();
@@ -226,6 +227,9 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       if (!s.exists || s.get('expireAt') < Date.now()) return null;
       const familyId = s.get('familyId') as string;
       const profile = viewerOf(s.get('profile'));
+      // Máy này đang thuộc gia đình khác: xoá bản ghi máy cũ để gia đình đó không còn thấy máy ma
+      const oldFid = me.exists && me.get('role') === 'mom' ? (me.get('familyId') as string | undefined) : undefined;
+      if (oldFid && oldFid !== familyId) tx.delete(fam(oldFid).collection('devices').doc(uid));
       const name = profile.mode === 'kid' ? 'Máy của bé' : String(req.data?.deviceName ?? 'Điện thoại của mẹ').slice(0, 60);
       tx.set(db.collection('members').doc(uid), { familyId, role: 'mom', createdAt: Date.now() });
       tx.set(fam(familyId).collection('devices').doc(uid), { name, profile, linkedAt: Date.now() });
@@ -260,7 +264,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
 
   async unlinkDevice(req) {
     const c = await caller(req, 'child');
-    const deviceId = str(req.data?.deviceId, 128);
+    const deviceId = idOf(req.data?.deviceId, 128);
     const m = await db.collection('members').doc(deviceId).get();
     const batch = db.batch();
     if (m.exists && m.get('familyId') === c.familyId && m.get('role') === 'mom') batch.delete(m.ref);
@@ -278,6 +282,8 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
       fam(c.familyId).collection('devices').doc(c.uid).set({ lastSeenAt: Date.now(), ...(v ? { appVersion: v } : {}) }, { merge: true }).catch(() => {});
     }
     const viewer = await viewerProfile(c);
+    const kidUsedSec = viewer.mode === 'kid' ? (await kidState(c)).usedSec : undefined;
+    const kidDay = kidUsedSec !== undefined ? vnDay(Date.now()) : undefined;
     // Nhiều máy cùng mở / bấm tải lại liên tục: cả gia đình dùng chung một lần tính, rồi lọc theo người xem
     const feed = await singleFlight(`feed:${c.familyId}`, async () => {
       const src = getSource();
@@ -299,7 +305,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const mine = feed.videos.filter((v) => channelFitsViewer(v.categories, viewer));
     // Gửi sẵn 150 video (đã rút gọn mô tả) để nút "Xem thêm video" nối thêm ngay, không phải hỏi máy chủ
     const recent = Array.isArray(req.data?.recent) ? (req.data.recent as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 40) : [];
-    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer };
+    return { ...feed, videos: mixFeed(mine, { seed, watched, recent, limit: 150 }).map(slim), viewer, ...(kidUsedSec !== undefined ? { kidUsedSec, kidDay } : {}) };
   },
 
   async search(req) {
@@ -315,6 +321,23 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
     const id = videoIdOf(req.data?.videoId);
     // Bấm mở hai lần: không ghi lịch sử / báo con hai lần
     return singleFlight(`watch:${c.uid}:${id}`, () => runWatch(c, id));
+  },
+
+  /** Máy của bé báo số giây vừa xem; máy chủ cộng dồn theo ngày (giờ Việt Nam) và trả về tổng hôm nay */
+  async kidTick(req) {
+    const c = await caller(req);
+    if (c.role !== 'mom') throw new HttpsError('permission-denied', 'Chỉ máy của bé mới báo giờ xem.');
+    await limit(`kidtick:${c.uid}`, 12, MINUTE, 'Báo giờ xem quá nhanh, đợi một chút nhé.');
+    const addSec = Number(req.data?.sec);
+    const ref = fam(c.familyId).collection('devices').doc(c.uid);
+    return db.runTransaction(async (tx) => {
+      const d = await tx.get(ref);
+      const p = viewerOf(d.get('profile'));
+      if (!d.exists || p.mode !== 'kid') throw new HttpsError('permission-denied', 'Máy này không phải máy của bé.');
+      const next = applyTick(d.get('kidWatch') as KidWatch | undefined, Date.now(), addSec);
+      tx.update(ref, { kidWatch: next });
+      return { usedSec: next.sec, day: next.day, minutesPerDay: p.minutesPerDay ?? 0 };
+    });
   },
 
   /** Mẹ bấm "Hỏi con video này" */
@@ -404,6 +427,7 @@ const actions: Record<string, (req: CallableRequest<any>) => Promise<unknown>> =
   async block(req) {
     const c = await caller(req, 'child');
     const id = idOf(req.data?.channelId, 64);
+    await limit('block:' + c.familyId, 30, DAY, 'Con chặn nhiều kênh quá hôm nay, mai thử lại nhé.');
     const ch = (await getSource().channels([id])).get(id);
     await blockChannel(c.familyId, ch ?? { id, title: String(req.data?.title ?? id).slice(0, 100) });
     return { ok: true };
@@ -476,14 +500,27 @@ async function trustedVideos(src: Source, ctx: FamilyCtx): Promise<VideoItem[]> 
   return items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
+/** Hồ sơ và số giây bé đã xem hôm nay (0 nếu doc ghi ngày khác) của máy đang gọi */
+async function kidState(c: Caller): Promise<{ viewer: ViewerProfile; usedSec: number }> {
+  if (c.role !== 'mom') return { viewer: SENIOR, usedSec: 0 };
+  const d = await fam(c.familyId).collection('devices').doc(c.uid).get();
+  const kw = d.get('kidWatch') as KidWatch | undefined;
+  return { viewer: viewerOf(d.get('profile')), usedSec: kw && kw.day === vnDay(Date.now()) && Number.isFinite(kw.sec) ? kw.sec : 0 };
+}
+
 async function runWatch(c: Caller, id: string) {
+  // Bé hết giờ: không mở video, không ghi lịch sử (0 phút = không giới hạn)
+  const kid = await kidState(c);
+  if (kid.viewer.mode === 'kid' && kid.viewer.minutesPerDay && kid.usedSec >= kid.viewer.minutesPerDay * 60) {
+    return { video: null, timeUp: true, kidUsedSec: kid.usedSec, kidDay: vnDay(Date.now()) };
+  }
   const src = getSource();
   const [ctx, vmap] = await Promise.all([familyCtx(c.familyId), src.videos([id])]);
   const v = vmap.get(id);
   if (!v || v.embeddable === false) return { video: null };
   const [scored] = await assess(src, [v], ctx, true);
   const [marked] = markUnapproved([scored], '', enabledStrictTopics(ctx.family.settings));
-  const viewer = await viewerProfile(c);
+  const viewer = kid.viewer;
   const item = viewer.mode === 'kid' ? kidLocked(marked)
     : ctx.family.settings?.trustedOnly === true ? notApproved(marked) : marked;
   if (c.role === 'mom' && item.risk.level !== 'HIDE') {
@@ -535,6 +572,7 @@ async function trustChannel(fid: string, id: string, categories: string[]) {
     categories: existing.exists && !categories.length ? channelCategories(existing.data()!) : categories,
   });
   batch.delete(fam(fid).collection('blocked').doc(id));
+  batch.set(db.collection('channelReports').doc(id), { families: FieldValue.arrayRemove(fid) }, { merge: true });
   await batch.commit();
 }
 
@@ -543,7 +581,14 @@ async function blockChannel(fid: string, ch: Pick<ChannelInfo, 'id' | 'title' | 
   const batch = db.batch();
   batch.set(fam(fid).collection('blocked').doc(ch.id), { title: ch.title, handle: ch.handle, thumb: ch.thumb, blockedAt: Date.now() });
   batch.delete(fam(fid).collection('trusted').doc(ch.id));
-  batch.set(db.collection('channelReports').doc(ch.id), { title: ch.title, families: FieldValue.arrayUnion(fid), updatedAt: Date.now() }, { merge: true });
+  // Chỉ tính vào báo xấu chung khi gia đình "thật": đã nối ít nhất 1 máy và lập hơn 3 ngày
+  // (chống dùng nhiều tài khoản ảo để bịt kênh của người khác). Gia đình cũ chưa có createdAt coi như đã đủ tuổi.
+  const [famSnap, devs] = await Promise.all([fam(fid).get(), fam(fid).collection('devices').limit(1).get()]);
+  const createdAt = famSnap.get('createdAt') as number | undefined;
+  const oldEnough = createdAt == null || Date.now() - createdAt > 3 * DAY;
+  if (!devs.empty && oldEnough) {
+    batch.set(db.collection('channelReports').doc(ch.id), { title: ch.title, families: FieldValue.arrayUnion(fid), updatedAt: Date.now() }, { merge: true });
+  }
   await batch.commit();
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import type { Risk, VideoItem } from '../shared/types.ts';
 import { canSpeak, speak, stopSpeaking } from './lib/speak.ts';
@@ -12,8 +13,9 @@ import { toast } from './lib/toast.ts';
 import { online } from './lib/net.ts';
 import { loadingCount, reducedMotion, useReveal } from './lib/motion.ts';
 import { canListen, listen } from './lib/voice.ts';
+import { who, Who, kin } from './lib/who.ts';
 
-export function SpeakButton({ text, class: cls = 'big sec', label = '🔊 Đọc cho mẹ nghe' }: { text: string; class?: string; label?: string }) {
+export function SpeakButton({ text, class: cls = 'big sec', label = `🔊 Đọc cho ${who()} nghe` }: { text: string; class?: string; label?: string }) {
   const [on, setOn] = useState(false);
   useEffect(() => () => stopSpeaking(), []);
   if (!canSpeak()) return null;
@@ -104,7 +106,7 @@ const spokenDuration = (sec: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60 ? (m % 60) + ' phút' : ''}`.trim() : m ? `${m} phút` : `${Math.round(sec)} giây`;
 };
 
-export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
+export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: ComponentChildren }) {
   if (!videos.length) return <div class="empty">{empty}</div>;
   return <VideoGrid videos={videos} />;
 }
@@ -113,18 +115,28 @@ export function VideoList({ videos, empty }: { videos: VideoItem[]; empty: strin
  * Danh sách hiện từng phần: bấm "Xem thêm video" thì nối thêm video phía dưới, phần đã hiện giữ nguyên.
  * Số video đang hiện được nhớ lại, nên xem xong quay về vẫn thấy đủ như lúc nãy.
  */
-export function PagedVideoList({ videos, empty }: { videos: VideoItem[]; empty: string }) {
+export function PagedVideoList({ videos, empty, auto = false, end }: { videos: VideoItem[]; empty: ComponentChildren; auto?: boolean; end?: ComponentChildren }) {
   const [, rerender] = useState(0);
   const n = feedCache.shown;
-  const more = () => { feedCache.shown = n + FEED_PAGE; rerender((x) => x + 1); };
+  const more = () => { feedCache.shown = feedCache.shown + FEED_PAGE; rerender((x) => x + 1); };
+  const sentinel = useRef<HTMLDivElement>(null);
+  const hasMore = videos.length > n;
+  const useIO = auto && typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!useIO || !el || !hasMore) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [useIO, hasMore, n]);
   if (!videos.length) return <div class="empty">{empty}</div>;
   return (
     <>
       <VideoList videos={videos.slice(0, n)} empty={empty} />
       <div class="more">
-        {videos.length > n
-          ? <button class="big sec" onClick={more}>Xem thêm video ↓</button>
-          : <p class="note">Đã hết video. Lần sau mở app sẽ có thứ tự mới.</p>}
+        {hasMore
+          ? (useIO ? <div ref={sentinel} class="sentinel" aria-hidden="true" /> : <button class="big sec" onClick={more}>Xem thêm video ↓</button>)
+          : (end ?? <p class="note">Đã hết video. Lần sau mở app sẽ có thứ tự mới.</p>)}
       </div>
     </>
   );
@@ -141,9 +153,9 @@ export function SearchBox({ initial = '', onBack, autoFocus = false }: { initial
       (document.activeElement as HTMLElement)?.blur();
       go(q);
     }}>
-      {onBack && <button type="button" class="sf-back" onClick={onBack} aria-label="Quay lại">←</button>}
+      {onBack && <button type="button" class="sf-back" onClick={onBack} aria-label="Về trang chủ"><span aria-hidden="true">←</span><span class="sf-back-t"> Về trang chủ</span></button>}
       <div class={'sf-field' + (canListen() ? ' has-mic' : '')}>
-        <input type="search" enterKeyHint="search" placeholder="Mẹ muốn xem gì?" aria-label="Mẹ muốn xem gì?" autoFocus={autoFocus}
+        <input type="search" enterKeyHint="search" placeholder="Tìm video…" aria-label={`${Who()} muốn xem gì?`} autoFocus={autoFocus}
           value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} autocomplete="off" />
         {canListen() && <button type="button" class="sf-mic" aria-label="Nói để tìm" onClick={() => setHearing(true)}><MicIcon /></button>}
       </div>
@@ -174,18 +186,18 @@ function VoiceSheet({ onText, onClose }: { onText: (t: string) => void; onClose:
   useEffect(() => {
     const stop = listen(onText, (err) => {
       onClose();
-      if (err === 'denied') toast('Mẹ cần cho phép dùng micro thì mới nói để tìm được.');
-      else if (err === 'nothing') toast('Máy chưa nghe rõ. Mẹ bấm micro rồi nói lại nhé.');
-      else if (err) toast('Máy này chưa nghe được giọng nói. Mẹ gõ chữ nhé.');
+      if (err === 'denied') toast(`${Who()} cần cho phép dùng micro thì mới nói để tìm được.`);
+      else if (err === 'nothing') toast(`Máy chưa nghe rõ. ${Who()} bấm micro rồi nói lại nhé.`);
+      else if (err) toast(`Máy này chưa nghe được giọng nói. ${Who()} gõ chữ nhé.`);
     });
     return stop;
   }, []);
   // Gắn thẳng vào trang (không nằm trong ô tìm kiếm ở thanh đỏ) để chữ và nút không bị kiểu của thanh đỏ
   return createPortal(
-    <div class="voice" role="dialog" aria-modal="true" aria-label="Đang nghe mẹ nói">
+    <div class="voice" role="dialog" aria-modal="true" aria-label={`Đang nghe ${who()} nói`}>
       <div class="voice-box">
         <span class="voice-mic" aria-hidden="true"><MicIcon /></span>
-        <p class="voice-t">Mẹ nói đi, máy đang nghe…</p>
+        <p class="voice-t">{Who()} nói đi, máy đang nghe…</p>
         <p class="voice-ex">Ví dụ: “dưỡng sinh buổi sáng”</p>
         <button type="button" class="big sec" onClick={onClose}>Dừng</button>
       </div>
@@ -203,11 +215,11 @@ export function FirstTip() {
   const steps = ['Chạm vào hình video để xem.', 'Kéo màn hình lên để thấy thêm video.', 'Xem xong, bấm nút đỏ “✕ Đóng video” ở dưới cùng.'];
   return (
     <section class="tip" aria-label="Cách dùng">
-      <h2>Chào mẹ! Cách xem rất dễ:</h2>
+      <h2>Chào {who()}! Cách xem rất dễ:</h2>
       <ol>{steps.map((t) => <li key={t}>{t}</li>)}</ol>
       <div class="acts">
-        <button class="big pri" onClick={close}>Mẹ hiểu rồi</button>
-        <SpeakButton text={'Chào mẹ. Cách xem rất dễ. ' + steps.join(' ')} label="🔊 Đọc cho mẹ nghe" />
+        <button class="big pri" onClick={close}>{Who()} hiểu rồi</button>
+        <SpeakButton text={`Chào ${who()}. Cách xem rất dễ. ` + steps.join(' ')} label={`🔊 Đọc cho ${who()} nghe`} />
       </div>
     </section>
   );
@@ -315,8 +327,21 @@ export function ErrorBox({ text, onRetry, onHome }: { text: string; onRetry?: ()
 /** Băng vàng báo mất mạng (máy của ông bà, bé). */
 export function OfflineBar() {
   const on = online.use();
+  const ref = useRef<HTMLDivElement>(null);
+  // Báo chiều cao băng vàng cho các thanh dính (chips, thanh đỏ) né ra
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const el = ref.current;
+    if (on || !el) { root.setProperty('--offline-h', '0px'); return; }
+    const set = () => root.setProperty('--offline-h', el.getBoundingClientRect().height + 'px');
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    addEventListener('resize', set);
+    return () => { ro?.disconnect(); removeEventListener('resize', set); root.setProperty('--offline-h', '0px'); };
+  }, [on]);
   if (on) return null;
-  return <div class="offline" role="status"><span aria-hidden="true">📶</span> Máy đang mất mạng. Có mạng lại app sẽ tự tải.</div>;
+  return <div class="offline" role="status" ref={ref}><span aria-hidden="true">📶</span> Mất mạng. Có mạng lại app sẽ tự tải.</div>;
 }
 
 export function Loading({ text = 'Đang tải…' }: { text?: string }) {
@@ -337,8 +362,8 @@ export function InstallHint() {
 export function riskSpeech(v: VideoItem): string {
   const r = v.risk;
   if (r.level === 'WARN' || r.level === 'HIDE') {
-    return 'Mẹ cẩn thận với video này. ' + r.reasons.join('. ') + '. Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video. Nếu chưa chắc, mẹ hỏi lại con nhé.';
+    return `${Who()} cẩn thận với video này. ` + r.reasons.join('. ') + `. Đừng bỏ thuốc, đừng mua hàng hay chuyển tiền theo video. Nếu chưa chắc, ${who()} hỏi lại ${kin()} nhé.`;
   }
-  if (r.level === 'TRUSTED') return 'Kênh này con đã chọn, mẹ xem yên tâm. Video: ' + v.title;
-  return 'Video: ' + v.title + '. Kênh này con chưa duyệt, mẹ xem cẩn thận nhé.';
+  if (r.level === 'TRUSTED') return `Kênh này ${kin()} đã chọn, ${who()} xem yên tâm. Video: ` + v.title;
+  return 'Video: ' + v.title + `. Kênh này ${kin()} chưa duyệt, ${who()} xem cẩn thận nhé.`;
 }

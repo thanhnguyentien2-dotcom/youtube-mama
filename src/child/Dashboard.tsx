@@ -3,6 +3,7 @@ import { KIDS_CATEGORY, viewerOf, type Family, type HistoryEntry, type LinkedDev
 import { navigate } from '../lib/router.ts';
 import { useApp, useLive } from '../lib/ctx.ts';
 import { clock, relTime } from '../lib/time.ts';
+import { vnDay } from '../../functions/src/kidTime.ts';
 import { dayLabel, deviceIcon, hhmm, isWarn, oldApp, quiet, seenText, startOfToday } from './viewers.ts';
 import { thumbOf } from '../lib/thumb.ts';
 import { ApprovedMark, RiskBadge } from '../components.tsx';
@@ -123,6 +124,7 @@ function Viewers({ devices, history }: { devices?: LinkedDevice[]; history?: His
                 <span class="vinfo">
                   <b>{d.name}</b>
                   <span class="muted">{p.mode === 'kid' ? `Trẻ em · ${p.minutesPerDay ? p.minutesPerDay + ' phút/ngày' : 'không giới hạn'}` : 'Ông bà'}</span>
+                  {p.mode === 'kid' && <span class="muted">{kidToday(d, p.minutesPerDay)}</span>}
                   <span class={'seen' + (bad ? ' bad' : '')}><span class="dot" aria-hidden="true" />{seenText(d)}{oldApp(d) && !quiet(d) ? ' · bản app cũ' : ''}</span>
                 </span>
                 <span class="vcount"><b>{n}</b><small>video<br />hôm nay</small></span>
@@ -134,6 +136,13 @@ function Viewers({ devices, history }: { devices?: LinkedDevice[]; history?: His
       </ul>
     </section>
   );
+}
+
+/** "Hôm nay đã xem X/Y phút" theo máy chủ (chỉ tính khi số liệu là của hôm nay, giờ Việt Nam) */
+function kidToday(d: LinkedDevice, minutesPerDay?: number): string {
+  const w = d.kidWatch;
+  const min = w && w.day === vnDay(Date.now()) ? Math.floor(w.sec / 60) : 0;
+  return minutesPerDay ? `Hôm nay đã xem ${min}/${minutesPerDay} phút` : `Hôm nay đã xem ${min} phút`;
 }
 
 /** Vài video xem gần nhất, để khỏi phải mở mục Lịch sử. */
@@ -182,7 +191,7 @@ function Setup({ trusted, devices }: { trusted: TrustedChannel[]; devices?: Link
   const steps = [
     { done: trusted.length > 0, title: 'Thêm kênh tin cậy', text: 'Chọn các kênh uy tín. Trang chủ của người xem chỉ có video từ những kênh này.', go: '/con/kenh', btn: 'Thêm kênh' },
     { done: devices.length > 0, title: 'Nối máy người xem', text: 'Tạo mã 6 số cho máy của ông bà hoặc của bé.', go: '/con/cai-dat', btn: 'Tạo mã' },
-    ...(hasKid ? [{ done: kidChannels > 0, title: `Gắn chủ đề “${KIDS_CATEGORY}”`, text: `Máy của bé chỉ hiện kênh có chủ đề “${KIDS_CATEGORY}”.`, go: '/con/kenh', btn: 'Gắn chủ đề' }] : []),
+    ...(hasKid ? [{ done: kidChannels > 0, title: `Thêm kênh cho bé (chủ đề “${KIDS_CATEGORY}”)`, text: `Máy của bé chỉ hiện kênh có chủ đề “${KIDS_CATEGORY}”.`, go: '/con/kenh?chu-de=thieu-nhi', btn: 'Thêm kênh cho bé' }] : []),
   ];
   const left = steps.filter((s) => !s.done).length;
   if (!left) return null;

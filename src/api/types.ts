@@ -1,5 +1,5 @@
 import type {
-  TextSize, ViewerProfile, BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem,
+  TextSize, ViewerProfile, BlockedChannel, ChannelInfo, Family, HistoryEntry, LinkedDevice, Question, TrustedChannel, VideoItem, WatchResult,
 } from '../../shared/types.ts';
 
 export type Role = 'none' | 'mom' | 'child';
@@ -14,6 +14,10 @@ export interface Feed {
   textSize?: TextSize;
   /** Hồ sơ người xem của máy này (người lớn tuổi / trẻ em) */
   viewer?: ViewerProfile;
+  /** Máy của bé: số giây đã xem hôm nay theo máy chủ */
+  kidUsedSec?: number;
+  /** Ngày (giờ Việt Nam, YYYY-MM-DD) của kidUsedSec */
+  kidDay?: string;
 }
 export interface SearchResult {
   videos: VideoItem[];
@@ -38,7 +42,9 @@ export interface Api {
   /** round: đổi mỗi lần mở app để danh sách được xáo khác đi (recent: video vừa đứng đầu lần trước); giữ nguyên thì thứ tự giữ nguyên */
   homeFeed(round?: { seed: number; recent?: string[] }): Promise<Feed>;
   search(q: string): Promise<SearchResult>;
-  watch(videoId: string): Promise<VideoItem | null>;
+  watch(videoId: string): Promise<WatchResult>;
+  /** Máy của bé báo số giây vừa xem; trả về tổng hôm nay theo máy chủ */
+  kidTick(sec: number): Promise<{ usedSec: number; day: string; minutesPerDay: number }>;
   channelPage(channelId: string): Promise<ChannelPage>;
   ask(videoId: string): Promise<void>;
   onAnswers(cb: (qs: Question[]) => void): Unsub;

@@ -8,3 +8,5 @@ functions/node_modules/
 service-account*.json
 *-key.json
 functions/.secret.local
+/node_modules
+/functions/node_modules

@@ -157,7 +157,12 @@ export interface LinkedDevice {
   appVersion?: string;
   /** Ai xem trên máy này: người lớn tuổi (mặc định) hay trẻ em */
   profile?: ViewerProfile;
+  /** Máy của bé: số giây đã xem trong ngày (giờ Việt Nam), máy chủ cộng dồn */
+  kidWatch?: { day: string; sec: number; lastAt: number };
 }
+
+/** Kết quả mở một video. timeUp: máy của bé đã hết giờ xem hôm nay. */
+export interface WatchResult { video: VideoItem | null; timeUp?: boolean; kidUsedSec?: number; kidDay?: string }
 
 // ---------- Hồ sơ người xem: mỗi máy đã nối là một người xem ----------
 
@@ -168,7 +173,12 @@ export interface ViewerProfile {
   mode: ViewerMode;
   /** Trẻ em: số phút được xem mỗi ngày, 0 = không giới hạn */
   minutesPerDay?: number;
+  /** Người lớn tuổi: app gọi người xem là gì. Không có = 'mẹ'. */
+  call?: ViewerCall;
 }
+
+export const VIEWER_CALLS = ['mẹ', 'bố', 'bà', 'ông', 'ông bà'] as const;
+export type ViewerCall = (typeof VIEWER_CALLS)[number];
 
 /** Chủ đề dành cho trẻ em. Máy ở chế độ Trẻ em chỉ thấy kênh có chủ đề này. */
 export const KIDS_CATEGORY = 'Thiếu nhi';
@@ -178,8 +188,11 @@ export const SENIOR: ViewerProfile = { mode: 'senior' };
 
 /** Đọc hồ sơ người xem từ dữ liệu bất kỳ (dữ liệu cũ không có hồ sơ = người lớn tuổi). */
 export function viewerOf(v: unknown): ViewerProfile {
-  const p = (v && typeof v === 'object' ? v : {}) as { mode?: unknown; minutesPerDay?: unknown };
-  if (p.mode !== 'kid') return SENIOR;
+  const p = (v && typeof v === 'object' ? v : {}) as { mode?: unknown; minutesPerDay?: unknown; call?: unknown };
+  if (p.mode !== 'kid') {
+    const call = VIEWER_CALLS.find((c) => c === p.call);
+    return call ? { mode: 'senior', call } : SENIOR;
+  }
   const m = Number(p.minutesPerDay);
   return { mode: 'kid', minutesPerDay: KID_MINUTE_CHOICES.includes(m) ? m : DEFAULT_KID_MINUTES };
 }

@@ -7,18 +7,28 @@
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
+import { pickIp } from './ip.ts';
 
 const db = () => getFirestore();
 
 // ---------- Lấy IP người gọi ----------
+let ipLogged = false;
 export function clientIp(req: CallableRequest): string {
   const xff = req.rawRequest?.headers?.['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return (first || req.rawRequest?.ip || 'unknown').slice(0, 64);
+  const ip = pickIp(xff, req.rawRequest?.ip);
+  if (!ipLogged) {
+    // Ghi một lần mỗi instance (không ghi địa chỉ) để xác nhận trên môi trường thật cách lấy IP có đúng không
+    ipLogged = true;
+    const n = (Array.isArray(xff) ? xff.join(',') : xff ?? '').split(',').filter((s) => s.trim()).length;
+    logger.info('Nguồn IP người gọi', { xffEntries: n, source: n && ip !== (req.rawRequest?.ip || 'unknown').slice(0, 64) ? 'x-forwarded-for' : 'fallback' });
+  }
+  return ip;
 }
 
 // ---------- Giới hạn trong RAM của instance ----------
 const BURST_WINDOW = 10_000;
+// Trình giả lập: mọi yêu cầu của bài kiểm thử đến từ một IP nên nới giới hạn theo IP trong RAM (giới hạn Firestore giữ nguyên)
+const IP_BURST_FACTOR = process.env.FUNCTIONS_EMULATOR === 'true' ? 5 : 1;
 const hits = new Map<string, number[]>();
 const running = new Map<string, number>();
 
@@ -49,7 +59,7 @@ const TOO_FAST = 'Mẹ bấm nhanh quá, đợi vài giây rồi thử lại nh�
 /** Bọc một yêu cầu: từ chối khi một tài khoản/IP gửi quá nhiều hoặc quá nhiều yêu cầu cùng lúc. */
 export async function guarded<T>(uid: string, ip: string, opts: GuardOptions, fn: () => Promise<T>): Promise<T> {
   const { maxConcurrentPerUser = 4, maxBurstPerUser = 20, maxBurstPerIp = 60 } = opts;
-  if (!burst('ip:' + ip, maxBurstPerIp) || !burst('u:' + uid, maxBurstPerUser)) {
+  if (!burst('ip:' + ip, maxBurstPerIp * IP_BURST_FACTOR) || !burst('u:' + uid, maxBurstPerUser)) {
     logger.warn('Rate limited (burst)', { uid, ip });
     throw new HttpsError('resource-exhausted', TOO_FAST);
   }

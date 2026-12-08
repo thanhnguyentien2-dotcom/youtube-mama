@@ -7,6 +7,7 @@ import { ErrorBox, SearchBox, SkeletonList, VideoList, VoiceButton } from '../co
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { track } from '../lib/motion.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
+import { who, Who, kin } from '../lib/who.ts';
 
 const cache = new Map<string, SearchResult>();
 
@@ -37,7 +38,7 @@ export function MomSearch({ q }: { q: string }) {
   const ideas = suggestions(api.demo).filter((w) => w.toLowerCase() !== q.toLowerCase()).slice(0, 6);
   const Ideas = () => ideas.length ? (
     <div class="ideas">
-      <p>Mẹ thử bấm một chủ đề:</p>
+      <p>{Who()} thử bấm một chủ đề:</p>
       <div class="ideas-list">{ideas.map((w) => <button key={w} class="chip" onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>)}</div>
     </div>
   ) : null;
@@ -50,7 +51,7 @@ export function MomSearch({ q }: { q: string }) {
       <main class="wrap">
         {!q ? (
           <div class="search-start">
-            <h2>Mẹ muốn xem gì?</h2>
+            <h2>{Who()} muốn xem gì?</h2>
             <p class="hint">Gõ vài chữ vào ô trắng ở trên rồi bấm <b>Tìm</b>.</p>
             <VoiceButton />
             <Ideas />
@@ -58,14 +59,14 @@ export function MomSearch({ q }: { q: string }) {
         ) : (
           <>
             <h2 class="rtitle">{res?.videos.length ? `${res.videos.length} video cho “${q}”` : `Kết quả cho “${q}”`}</h2>
-            {trustedOnly && <p class="hint">Chỉ tìm trong các kênh con đã chọn cho mẹ.</p>}
+            {trustedOnly && <p class="hint">Chỉ tìm trong các kênh {kin()} đã chọn cho {who()}.</p>}
             {hiddenText && <div class="note">🛡 {hiddenText}</div>}
             {err ? <ErrorBox text={err} onRetry={() => setRetry((r) => r + 1)} onHome={goHome} /> : !res ? <><p class="hint" role="status"><span class="spinner" /> Đang tìm và kiểm tra video…</p><SkeletonList /></> : (
               res.videos.length ? <VideoList videos={res.videos} empty="" /> : (
                 <div class="noresult" role="status">
                   <span class="noresult-ico" aria-hidden="true">🔍</span>
                   <h3>Chưa tìm thấy video nào</h3>
-                  <p>Mẹ thử gõ ngắn hơn, chỉ 1 hoặc 2 chữ.</p>
+                  <p>{Who()} thử gõ ngắn hơn, chỉ 1 hoặc 2 chữ.</p>
                   <Ideas />
                   <div class="stack">
                     <VoiceButton />

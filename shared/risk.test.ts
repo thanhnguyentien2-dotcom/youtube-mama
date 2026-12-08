@@ -20,6 +20,17 @@ test('blocked wins over trusted', () => {
 test('shared reports >= 3 hide', () => {
   assert.equal(scoreVideo(v('demo14'), ch('demoZ'), ctx({ reportCount: 3 })).level, 'HIDE');
 });
+test('trusted wins over many shared reports', () => {
+  assert.equal(scoreVideo(v('demo01'), ch('demoA'), ctx({ reportCount: 5 })).level, 'TRUSTED');
+});
+test('untrusted with 3 reports is hidden', () => {
+  assert.equal(scoreVideo(v('demo01'), ch('demoA'), ctx({ trusted: new Set<string>(), reportCount: 3 })).level, 'HIDE');
+});
+test('blocked + trusted is hidden', () => {
+  const r = scoreVideo(v('demo01'), ch('demoA'), ctx({ blocked: new Set(['demoA']), reportCount: 0 }));
+  assert.equal(r.level, 'HIDE');
+  assert.deepEqual(r.reasons, ['Kênh này con đã chặn']);
+});
 test('obvious scam is hidden', () => {
   const r = scoreVideo(v('demo11'), ch('demoX'), ctx());
   assert.equal(r.level, 'HIDE');

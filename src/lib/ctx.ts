@@ -1,3 +1,4 @@
+import { syncServer } from './screenTime.ts';
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import type { Api, Feed, Session, Unsub } from '../api/types.ts';
@@ -86,6 +87,7 @@ export function bindFeedOwner(s: Session): void {
 /** Nhận trang chủ mới từ máy chủ: nhớ cài đặt, giữ trong bộ nhớ và lưu xuống máy. */
 export function gotFeed(f: Feed): void {
   setMomPrefs({ trustedOnly: f.trustedOnly, textSize: f.textSize, viewer: f.viewer });
+  syncServer(f.kidUsedSec, f.kidDay);
   feedCache.feed = f; feedCache.at = Date.now();
   remember(f.videos);
   recordTop(round, f.videos);

@@ -6,6 +6,7 @@ import { goHome } from '../lib/router.ts';
 import { track } from '../lib/motion.ts';
 import { isKid, momPrefs } from '../lib/momPrefs.ts';
 import { ApprovedMark, ErrorBox, SkeletonList, VideoList, WithMark } from '../components.tsx';
+import { who, Who, kin } from '../lib/who.ts';
 
 /** Chỉ nhớ trang của kênh con đã duyệt; kênh khác luôn hỏi lại máy chủ (con có thể vừa đổi chế độ). */
 const cache = new Map<string, ChannelPage>();
@@ -48,14 +49,14 @@ export function MomChannel({ id }: { id: string }) {
               </div>
             </div>
             {page.blocked ? (
-              <div class="alert"><strong>⛔ Kênh này con đã chặn</strong>Mẹ đừng xem kênh này nhé.</div>
+              <div class="alert"><strong>⛔ Kênh này {kin()} đã chặn</strong>{Who()} đừng xem kênh này nhé.</div>
             ) : page.locked && kid ? (
               <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này bố mẹ chưa chọn cho bé. Bé xem video ở trang chủ nhé.</div>
             ) : page.locked ? (
-              <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này con chưa duyệt nên mẹ chưa xem được. Mẹ xem video ở trang chủ nhé.</div>
+              <div class="unapproved big-note"><span aria-hidden="true">🔒</span> Kênh này {kin()} chưa duyệt nên {who()} chưa xem được. {Who()} xem video ở trang chủ nhé.</div>
             ) : (
               <>
-                {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này con chưa duyệt. Thấy lạ thì mẹ đừng tin theo nhé.</div>}
+                {!page.trusted && <div class="unapproved"><span aria-hidden="true">⚠</span> Kênh này {kin()} chưa duyệt. Thấy lạ thì {who()} đừng tin theo nhé.</div>}
                 {page.hiddenCount > 0 && <div class="note">🛡 Đã ẩn {page.hiddenCount} video có dấu hiệu đáng ngờ.</div>}
                 <VideoList videos={page.videos} empty="Kênh này chưa có video mới." />
               </>
