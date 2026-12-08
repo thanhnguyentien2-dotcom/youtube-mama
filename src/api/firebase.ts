@@ -118,7 +118,7 @@ export function firebaseApi(config: FirebaseOptions): Api {
 
     signOut: async () => { forgetSession(); await signOut(auth); },
 
-    homeFeed: (round) => call('homeFeed', { seed: round?.seed, recent: round?.recent }),
+    homeFeed: (round) => call('homeFeed', { seed: round?.seed, recent: round?.recent, v: __BUILD_ID__ }),
     search: (q) => call('search', { q }),
     watch: async (videoId) => (await call<{ video: any }>('watch', { videoId })).video,
     ask: async (videoId) => { await call('ask', { videoId }); },
