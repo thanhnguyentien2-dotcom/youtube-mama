@@ -106,6 +106,10 @@ export function demoApi(): Api {
 
     async homeFeed(round = { seed: Math.floor(Math.random() * 2 ** 31), recent: [] as string[] }) {
       await wait();
+      if (s.role === 'mom' && s.deviceId) {
+        s.devices = s.devices.map((d) => (d.id === s.deviceId ? { ...d, lastSeenAt: Date.now(), appVersion: __BUILD_ID__ } : d));
+        save();
+      }
       const ids = new Set(s.trusted.map((t) => t.id));
       const list = videos.filter((v) => ids.has(v.channelId) && !isShort(v)).map((v) => assess(v)).filter((v) => v.risk.level !== 'HIDE');
       const me = viewer();
