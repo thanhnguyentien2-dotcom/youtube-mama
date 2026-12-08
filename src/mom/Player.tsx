@@ -1,6 +1,8 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import 'plyr/dist/plyr.css';
 import { isIOS } from '../lib/device.ts';
+import { clearSpot, saveSpot } from '../lib/resume.ts';
 
 // Trình phát YouTube dùng thư viện Plyr: nút to, tua 10 giây, phóng to toàn màn hình chạy được cả trên iPhone.
 const I18N = {
@@ -15,23 +17,32 @@ const I18N = {
  * playing: đang phát có tiếng
  * muted:   máy chỉ cho tự phát không tiếng: chạm vào bất kỳ đâu trên video để có tiếng
  * tap:     máy không cho tự phát: chạm vào video để xem
+ * back:    mẹ vừa quay lại app, iPhone đã dừng video lúc mẹ ra ngoài: chạm để xem tiếp
  */
-type Phase = 'loading' | 'playing' | 'muted' | 'tap';
+type Phase = 'loading' | 'playing' | 'muted' | 'tap' | 'back';
 
-export function Player({ id, title, thumb, onEnded }: { id: string; title: string; thumb?: string; onEnded?: () => void }) {
+/** start: phát từ giây này (xem tiếp chỗ đang xem dở) */
+export function Player({ id, title, thumb, start = 0, onEnded, children }: { id: string; title: string; thumb?: string; start?: number; onEnded?: () => void; children?: ComponentChildren }) {
   const ended = useRef(onEnded);
   ended.current = onEnded;
+  const info = useRef({ title, thumb, start });
+  info.current = { title, thumb, start };
   const host = useRef<HTMLDivElement>(null);
   const plyrRef = useRef<any>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   /** Không tải được Plyr: dùng khung phát gốc của YouTube */
   const [native, setNative] = useState(false);
+  /** Trạng thái cho bảng nút to bên dưới: đang phát / tắt tiếng / âm lượng */
+  const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(isIOS());
+  const [vol, setVol] = useState(1);
 
   useEffect(() => {
     let plyr: any;
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const offs: (() => void)[] = [];
     let alive = true;
-    setNative(false); setPhase('loading');
+    setNative(false); setPhase('loading'); setPaused(true); setMuted(isIOS());
     // iPhone chỉ cho tự phát khi tắt tiếng: phát không tiếng ngay, khỏi chờ thử có tiếng
     const startMuted = isIOS();
     import('plyr').then(({ default: Plyr }) => {
@@ -45,14 +56,17 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
         // Mở video là phát luôn, không cần bấm
         autoplay: true,
         muted: startMuted,
-        controls: ['play-large', 'rewind', 'play', 'fast-forward', 'progress', 'current-time', 'mute', 'fullscreen'],
+        // Nút phát, tua, tiếng nằm ở bảng nút to bên dưới video; trên video chỉ còn thanh thời gian và Phóng to
+        controls: ['play-large', 'progress', 'current-time', 'duration', 'fullscreen'],
+        // Hiện "đã xem / dài bao lâu" (0:15 / 12:34), không hiện thời gian còn lại có dấu trừ
+        invertTime: false, displayDuration: true,
         seekTime: 10,
         i18n: I18N,
         hideControls: false,
         resetOnEnd: true,
         tooltips: { controls: false, seek: false },
         fullscreen: { enabled: true, fallback: true, iosNative: false },
-        youtube: { noCookie: true, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, hl: 'vi', cc_lang_pref: 'vi' },
+        youtube: { noCookie: true, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, hl: 'vi', cc_lang_pref: 'vi', ...(info.current.start > 0 ? { start: Math.floor(info.current.start) } : {}) },
       });
       plyrRef.current = plyr;
       let ready = false;
@@ -77,12 +91,50 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
           check(2500, () => { if (!started && !isPlaying()) setPhase('tap'); });
         });
       });
-      plyr.on('ended', () => alive && ended.current?.());
+      plyr.on('play', () => alive && setPaused(false));
+      plyr.on('pause', () => alive && setPaused(true));
+      plyr.on('volumechange', () => { if (alive) { setMuted(!!plyr.muted); setVol(plyr.volume ?? 1); } });
+      plyr.on('ended', () => { clearSpot(id); if (alive) { setPaused(true); ended.current?.(); } });
+
+      // Nhớ chỗ đang xem: iPhone dừng video khi mẹ thoát app hay khoá máy (YouTube không cho phát ngầm),
+      // quay lại là xem tiếp đúng chỗ, kể cả khi máy đã tắt hẳn app.
+      let lastPlaying = 0;
+      let tick = 0;
+      const save = (left: boolean) => {
+        if (!started) return;
+        const t = Number(plyr.currentTime) || 0;
+        const duration = Number(plyr.duration) || 0;
+        saveSpot({ id, t, duration, title: info.current.title, thumb: info.current.thumb, left });
+      };
+      const iv = setInterval(() => {
+        if (!isPlaying()) return;
+        lastPlaying = Date.now();
+        if (++tick % 5 === 0) save(false);
+      }, 1000);
+      let playingWhenLeft = false;
+      const onVis = () => {
+        if (document.visibilityState === 'hidden') {
+          // iPhone có thể dừng video ngay trước lúc này, nên tính cả "vừa phát cách đây vài giây"
+          playingWhenLeft = isPlaying() || Date.now() - lastPlaying < 3000;
+          save(true);
+        } else if (playingWhenLeft && alive) {
+          playingWhenLeft = false;
+          setTimeout(() => { if (alive && !isPlaying()) setPhase('back'); }, 600);
+        }
+      };
+      const onHide = () => save(true);
+      document.addEventListener('visibilitychange', onVis);
+      addEventListener('pagehide', onHide);
+      offs.push(() => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); removeEventListener('pagehide', onHide); });
       plyr.on('error', () => alive && setNative(true));
       // Mạng chặn script YouTube: sau 12 giây chưa sẵn sàng thì dùng khung phát thường
       timers.push(setTimeout(() => { if (alive && !ready) setNative(true); }, 12_000));
     }).catch(() => alive && setNative(true));
-    return () => { alive = false; timers.forEach(clearTimeout); plyrRef.current = null; try { plyr?.destroy(); } catch { /* */ } };
+    return () => {
+      alive = false; timers.forEach(clearTimeout); offs.forEach((f) => f());
+      // Mẹ tự đóng video (đang nhìn app): không cần nhớ chỗ xem dở nữa
+      if (document.visibilityState === 'visible') clearSpot(id);
+      plyrRef.current = null; try { plyr?.destroy(); } catch { /* */ } };
   }, [id]);
 
   // Chạm vào video: bật tiếng và phát
@@ -92,13 +144,73 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
     p.muted = false;
     p.volume = 1;
     try { p.play(); } catch { /* */ }
-    setPhase('playing');
+    setPhase('playing'); setMuted(false); setVol(1);
     // Bật tiếng mà video bị dừng (iPhone): hiện lại nút to "Chạm để xem", vẫn giữ nút điều khiển tiếng Việt
     setTimeout(() => {
       if (plyrRef.current !== p) return;
       if (![1, 3].includes(p.embed?.getPlayerState?.())) setPhase('tap');
     }, 1200);
   };
+
+  // ===== Bảng nút to (dưới video, gần ngón cái) =====
+  const p = () => plyrRef.current;
+  const playPause = () => {
+    const x = p();
+    if (!x) return;
+    // Đang chờ bấm để xem / đang phát không tiếng: bấm Phát là có tiếng luôn
+    if (phase === 'tap' || (phase === 'muted' && paused)) { playWithSound(); return; }
+    if (paused) { try { x.play(); } catch { /* */ } } else x.pause();
+  };
+  const seek = (s: number) => {
+    const x = p();
+    if (!x) return;
+    if (s < 0) x.rewind(-s); else x.forward(s);
+  };
+  const toggleMute = () => {
+    const x = p();
+    if (!x) return;
+    if (x.muted || phase === 'muted') playWithSound();
+    else { x.muted = true; setMuted(true); }
+  };
+  const step = (d: number) => {
+    const x = p();
+    if (!x) return;
+    if (d > 0 && (x.muted || phase === 'muted')) { playWithSound(); return; }
+    const next = Math.round(Math.min(1, Math.max(0, (x.volume ?? 1) + d)) * 10) / 10;
+    x.volume = next;
+    x.muted = next === 0;
+    setVol(next); setMuted(next === 0);
+  };
+  const soundOff = muted || phase === 'muted';
+  const ios = isIOS();
+  const bar = (
+    <div class="actbar ctl" role="group" aria-label="Nút điều khiển video">
+      <div class="ctl-row">
+        <button class="ctl-btn" onClick={() => seek(-10)}><Ico d="M11 7 5 12l6 5zM19 7l-6 5 6 5z" /><span>Lùi 10 giây</span></button>
+        <button class="ctl-btn main" onClick={playPause} aria-pressed={!paused}>
+          {paused ? <Ico d="M8 5v14l11-7z" /> : <Ico d="M7 5h4v14H7zM13 5h4v14h-4z" />}
+          <span>{paused ? 'Phát' : 'Tạm dừng'}</span>
+        </button>
+        <button class="ctl-btn" onClick={() => seek(10)}><Ico d="M13 7l6 5-6 5zM5 7l6 5-6 5z" /><span>Tới 10 giây</span></button>
+      </div>
+      <div class="ctl-row">
+        {ios ? (
+          // iPhone không cho trang web chỉnh to nhỏ: chỉ bật / tắt tiếng, to nhỏ dùng nút bên hông máy
+          <button class="ctl-btn snd" onClick={toggleMute} aria-pressed={soundOff}>
+            {soundOff ? <Ico d={SPK} s={MUTE} /> : <Ico d={SPK} s={WAVES} />}
+            <span>{soundOff ? 'Bật tiếng' : 'Tắt tiếng'}</span>
+          </button>
+        ) : (
+          <>
+            <button class="ctl-btn snd" onClick={() => step(-0.2)} disabled={soundOff}><Ico d={SPK} s="M15.5 9.5a4 4 0 0 1 0 5" /><span>Nhỏ hơn</span></button>
+            <button class="ctl-btn snd" onClick={() => step(0.2)}><Ico d={SPK} s={WAVES} /><span>{soundOff ? 'Bật tiếng' : 'To hơn'}</span></button>
+            <span class="sr" role="status">{soundOff ? 'Đã tắt tiếng' : `Âm lượng ${Math.round(vol * 100)}%`}</span>
+          </>
+        )}
+        {children}
+      </div>
+    </div>
+  );
 
   if (native) {
     const q = `autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&hl=vi`;
@@ -108,10 +220,13 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
           <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${q}`}
             title={title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowFullScreen />
         </div>
+        {/* Khung phát gốc của YouTube: không điều khiển được từ ngoài, chỉ giữ nút Đóng */}
+        <div class="actbar">{children}</div>
       </>
     );
   }
   return (
+    <>
     <div class="player-wrap">
       <div class="player plyr-box" ref={host} aria-label={title} />
       {phase === 'loading' && thumb && <div class="player-poster" style={{ backgroundImage: `url("${thumb}")` }} aria-hidden="true"><span class="spin" /></div>}
@@ -120,7 +235,18 @@ export function Player({ id, title, thumb, onEnded }: { id: string; title: strin
           <span class="chip">🔇 Chạm vào video để bật tiếng</span>
         </button>
       )}
+      {phase === 'back' && <button class="player-tap" onClick={playWithSound}><span class="big" aria-hidden="true">▶</span> Chạm để xem tiếp</button>}
       {phase === 'tap' && <button class="player-tap" onClick={playWithSound}><span class="big" aria-hidden="true">▶</span> Chạm để xem</button>}
     </div>
+    {bar}
+    </>
   );
 }
+
+const SPK = 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z';
+const WAVES = 'M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10';
+const MUTE = 'M16 9.5l5 5M21 9.5l-5 5';
+/** Biểu tượng nét đơn giản, rõ trên nền sáng và tối */
+const Ico = ({ d, s }: { d: string; s?: string }) => (
+  <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path class="f" d={d} />{s && <path class="s" d={s} />}</svg>
+);

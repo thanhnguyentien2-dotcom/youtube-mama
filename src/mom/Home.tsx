@@ -3,12 +3,13 @@ import { friendlyError, online, onReconnect } from '../lib/net.ts';
 import type { Feed } from '../api/types.ts';
 import { FEED_PAGE, feedCache, feedRound, gotFeed, newRound, newRoundIfReopened, useApp } from '../lib/ctx.ts';
 import { navigate } from '../lib/router.ts';
-import { ErrorBox, PagedVideoList, PullToRefresh, SearchBox, SkeletonList } from '../components.tsx';
+import { ErrorBox, FirstTip, PagedVideoList, PullToRefresh, SearchBox, SkeletonList } from '../components.tsx';
 import { reducedMotion, resetReveal } from '../lib/motion.ts';
 import { AnswerBanners } from './AnswerBanners.tsx';
 import { DEMO_SEARCH_SUGGESTIONS } from '../../shared/demo.ts';
 import { momPrefs } from '../lib/momPrefs.ts';
 import { warmPlayer } from '../lib/warmPlayer.ts';
+import { clearSpot, clock, getSpot } from '../lib/resume.ts';
 
 const ALL = 'Tất cả';
 let lastCat = ALL;
@@ -76,6 +77,9 @@ export function MomHome() {
       )}
       <main class="wrap">
         <AnswerBanners />
+        <ResumeBanner />
+        {/* Lần đầu mở app: 3 bước dùng, bấm "Mẹ hiểu rồi" là ẩn */}
+        {videos.length > 0 && <FirstTip />}
         {api.demo && !trustedOnly && (
           <div class="try">Thử tìm:{DEMO_SEARCH_SUGGESTIONS.map((w) => (
             <button key={w} onClick={() => navigate('/tim?q=' + encodeURIComponent(w))}>{w}</button>
@@ -97,3 +101,18 @@ export function MomHome() {
 
 /** Tên mẹ gọi con, viết thường nếu chỉ là "Con" để đứng giữa câu. */
 const childOf = (name?: string) => (!name || name.toLowerCase() === 'con' ? 'con' : name);
+
+/** Mẹ thoát app giữa chừng lúc đang xem (iPhone dừng video): nút to xem tiếp đúng chỗ đó */
+function ResumeBanner() {
+  const [spot, setSpot] = useState(() => { const s = getSpot(); return s?.left ? s : null; });
+  if (!spot) return null;
+  return (
+    <section class="resume" aria-label="Xem tiếp">
+      <button class="resume-go" onClick={() => navigate('/xem/' + encodeURIComponent(spot.id))}>
+        <span class="big" aria-hidden="true">▶</span>
+        <span class="txt"><b>Xem tiếp video đang xem dở</b><span class="t">{spot.title}</span><span class="at">Từ phút {clock(spot.t)}</span></span>
+      </button>
+      <button class="resume-x" aria-label="Bỏ qua, không xem tiếp" onClick={() => { clearSpot(spot.id); setSpot(null); }}>✕</button>
+    </section>
+  );
+}
