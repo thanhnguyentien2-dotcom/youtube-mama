@@ -1,7 +1,7 @@
 // Kiểm tra đầu-cuối với Firebase Emulator: firebase emulators:start --project demo-ytm  (rồi chạy file này)
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInAnonymously } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, updateDoc, collection, getDocs, setDoc } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, updateDoc, collection, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 import assert from 'node:assert/strict';
 
@@ -15,6 +15,10 @@ function client(name) {
 }
 const denied = async (p) => { await assert.rejects(p, (e) => /permission|PERMISSION_DENIED/i.test(String(e.code || e.message))); };
 const ok = (m) => console.log('✓', m);
+const code_of = (e) => String(e.code || e.message);
+const rejectsWith = (p, re) => assert.rejects(p, (e) => re.test(code_of(e)));
+// Bất kỳ lỗi không bắt được nào cũng làm script thoát với mã khác 0 (để CI đỏ)
+process.on('unhandledRejection', (e) => { console.error('✗ LỖI:', e); process.exit(1); });
 
 const child = client('child');
 const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: 'child-' + Date.now(), email: 'con@example.com', email_verified: true, name: 'Nguyễn Văn Thanh' }));
@@ -63,13 +67,97 @@ assert.ok(!s3.videos.some((v) => v.channelId === warn.channelId)); ok('kênh b�
 await updateDoc(doc(child.db, 'families', cu.uid), { keywords: ['abc'] }); ok('con sửa được từ khoá');
 await setDoc(doc(child.db, 'families', cu.uid, 'tokens', 'tok123'), { token: 'tok123', createdAt: Date.now() }); ok('con lưu được push token');
 const p = await child.api('previewChannel', { input: '@meohaycuocsong' }); assert.equal(p.channel.id, 'demoZ'); ok('xem trước kênh theo @handle');
+// ===== Cách ly giữa các gia đình: gia đình B không đụng được vào dữ liệu gia đình A =====
+// (đặt trước phần dò mã vì mỗi IP chỉ được nối máy 20 lần/giờ)
+const q2 = await mom.api('ask', { videoId: 'demo01' }); ok('mẹ hỏi thêm một video (câu hỏi thứ hai)');
+const famB = client('famB');
+const credB = GoogleAuthProvider.credential(JSON.stringify({ sub: 'childB-' + Date.now(), email: 'conB@example.com', email_verified: true, name: 'Trần Văn Bình' }));
+const bu = (await signInWithCredential(famB.auth, credB)).user;
+assert.notEqual(bu.uid, cu.uid);
+await famB.api('setupFamily'); ok('gia đình B được tạo');
+const aFam = (...p) => [famB.db, 'families', cu.uid, ...p];
+await denied(getDoc(doc(...aFam()))); ok('B không đọc được gia đình A');
+for (const sub of ['trusted', 'blocked', 'questions', 'history', 'devices', 'tokens', 'usage']) {
+  await denied(getDocs(collection(...aFam(sub)))); ok(`B không liệt kê được ${sub} của A`);
+}
+await denied(getDoc(doc(...aFam('questions', q2.questionId)))); ok('B không đọc được câu hỏi của A');
+await denied(getDoc(doc(...aFam('devices', mu.uid)))); ok('B không đọc được máy của A');
+await denied(getDoc(doc(famB.db, 'members', cu.uid))); ok('B không đọc được hồ sơ thành viên của A');
+await denied(updateDoc(doc(...aFam()), { childName: 'hack' })); ok('B không sửa được cấu hình gia đình A');
+await denied(setDoc(doc(...aFam('tokens', 'tokB')), { token: 'tokB', createdAt: Date.now() })); ok('B không ghi được push token vào A');
+await denied(setDoc(doc(...aFam('trusted', 'demoX')), { categories: [] })); ok('B không thêm được kênh tin cậy vào A');
+await denied(deleteDoc(doc(...aFam('trusted', 'demoA')))); ok('B không xoá được kênh tin cậy của A');
+await denied(setDoc(doc(famB.db, 'members', bu.uid), { familyId: cu.uid, role: 'child' })); ok('B không tự gán mình vào gia đình A');
+await setDoc(doc(famB.db, 'families', bu.uid, 'tokens', 'tokB'), { token: 'tokB', createdAt: Date.now() }); ok('B ghi được push token của chính mình');
+await denied(getDoc(doc(child.db, 'families', bu.uid))); ok('A không đọc được gia đình B');
+await denied(setDoc(doc(child.db, 'families', bu.uid, 'tokens', 'tokA'), { token: 'tokA', createdAt: Date.now() })); ok('A không ghi được push token vào B');
+
+// Callable: dùng mã của A từ tài khoản B
+await rejectsWith(famB.api('answer', { questionId: q2.questionId, verdict: 'safe' }), /not-found|permission/i); ok('B không trả lời được câu hỏi của A');
+await assert.rejects(famB.api('ackAnswer', { questionId: q2.questionId })); // hiện trả INTERNAL (update() lỗi NOT_FOUND không bọc HttpsError), chỉ cần bị từ chối ok('B không đánh dấu đã xem câu trả lời của A');
+assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'questions', q2.questionId))).get('status'), 'pending'); ok('câu hỏi của A vẫn đang chờ');
+await child.api('answer', { questionId: q2.questionId, verdict: 'safe' });
+await assert.rejects(famB.api('ackAnswer', { questionId: q2.questionId })); // hiện trả INTERNAL (update() lỗi NOT_FOUND không bọc HttpsError), chỉ cần bị từ chối
+assert.equal((await getDoc(doc(mom.db, 'families', cu.uid, 'questions', q2.questionId))).get('momUnseen'), true); ok('B không tắt được thông báo của mẹ nhà A');
+await rejectsWith(mom.api('answer', { questionId: q2.questionId, verdict: 'unsafe' }), /permission-denied/); ok('máy của mẹ không trả lời thay con được');
+const devBefore = (await getDoc(doc(child.db, 'families', cu.uid, 'devices', mu.uid))).data();
+assert.ok(devBefore);
+await rejectsWith(famB.api('setDeviceProfile', { deviceId: mu.uid, profile: { mode: 'kid', minutesPerDay: 30 }, name: 'hack' }), /not-found|permission/i); ok('B không đổi được hồ sơ máy của A');
+await famB.api('unlinkDevice', { deviceId: mu.uid }).catch(() => {});
+assert.deepEqual((await getDoc(doc(child.db, 'families', cu.uid, 'devices', mu.uid))).data(), devBefore); ok('máy của A còn nguyên sau khi B thử ngắt');
+const mf = await mom.api('homeFeed'); assert.ok(mf.videos.length > 0); ok('máy mẹ nhà A vẫn dùng được');
+const bs = await famB.api('search', { q: 'mất ngủ' });
+assert.ok(bs.videos.some((v) => v.channelId === warn.channelId)); ok('A chặn một kênh thì kênh đó vẫn hiện bên B');
+
+// ===== Máy của bé (chế độ Trẻ em) =====
+const kc = await child.api('createLinkCode', { profile: { mode: 'kid', minutesPerDay: 30 } });
+assert.match(kc.code, /^\d{6}$/);
+const kid = client('kid');
+const ku = (await signInAnonymously(kid.auth)).user;
+await kid.api('redeemLinkCode', { code: kc.code, deviceName: 'iPad của bé' }); ok('nối máy của bé bằng mã');
+const kd = (await getDoc(doc(child.db, 'families', cu.uid, 'devices', ku.uid))).data();
+assert.equal(kd.profile.mode, 'kid'); assert.equal(kd.name, 'Máy của bé'); ok('máy của bé có hồ sơ Trẻ em');
+const KID_CHANNELS = ['demoK', 'demoH'];
+const kfeed = await kid.api('homeFeed');
+assert.equal(kfeed.viewer.mode, 'kid');
+assert.ok(kfeed.videos.length > 0 && kfeed.videos.every((v) => KID_CHANNELS.includes(v.channelId) && v.categories?.includes('Thiếu nhi'))); ok(`trang chủ của bé ${kfeed.videos.length} video, chỉ kênh Thiếu nhi`);
+const ks = await kid.api('search', { q: 'thiếu nhi' });
+assert.ok(ks.videos.length > 0 && ks.videos.every((v) => KID_CHANNELS.includes(v.channelId))); ok('bé tìm kiếm chỉ ra video Thiếu nhi');
+const ks2 = await kid.api('search', { q: 'huyết áp' });
+assert.ok(ks2.videos.every((v) => KID_CHANNELS.includes(v.channelId))); ok('bé tìm "huyết áp" không ra video người lớn');
+for (const id of ['demo02', 'demo11']) { // kênh đã duyệt cho người lớn / kênh lạ
+  const kw = await kid.api('watch', { videoId: id });
+  assert.equal(kw.video?.risk.level, 'HIDE'); assert.equal(kw.video.risk.kid, true);
+}
+ok('bé mở video ngoài danh sách Thiếu nhi thì bị khoá');
+const kw2 = await kid.api('watch', { videoId: 'demo20' });
+assert.notEqual(kw2.video.risk.level, 'HIDE'); ok('bé mở được video Thiếu nhi');
+const kcp = await kid.api('channelPage', { channelId: 'demoB' }); assert.equal(kcp.locked, true); assert.equal(kcp.videos.length, 0); ok('bé không mở được trang kênh người lớn');
+await rejectsWith(kid.api('ask', { videoId: 'demo20' }), /permission-denied/); ok('máy của bé không hỏi con được');
+for (const [action, data] of [['createLinkCode', {}], ['answer', { questionId: q2.questionId, verdict: 'safe' }], ['block', { channelId: 'demoK' }], ['addTrusted', { channelId: 'demoZ' }], ['unlinkDevice', { deviceId: mu.uid }], ['setDeviceProfile', { deviceId: ku.uid, profile: { mode: 'senior' } }]]) {
+  await rejectsWith(kid.api(action, data), /permission-denied/);
+}
+ok('máy của bé không dùng được các thao tác của người con');
+await denied(getDocs(collection(kid.db, 'families', cu.uid, 'history'))); ok('bé không đọc được lịch sử');
+await denied(getDocs(collection(kid.db, 'families', cu.uid, 'devices'))); ok('bé không đọc được danh sách máy');
+await denied(getDoc(doc(kid.db, 'families', cu.uid, 'devices', ku.uid))); ok('bé không đọc được hồ sơ máy của mình');
+await denied(updateDoc(doc(kid.db, 'families', cu.uid), { childName: 'x' })); ok('bé không sửa được cấu hình');
+await denied(setDoc(doc(kid.db, 'families', cu.uid, 'tokens', 'tokK'), { token: 'tokK', createdAt: Date.now() })); ok('bé không ghi được push token');
+await denied(getDoc(doc(famB.db, 'families', cu.uid, 'devices', ku.uid))); ok('B không đọc được máy của bé nhà A');
+await rejectsWith(famB.api('setDeviceProfile', { deviceId: ku.uid, profile: { mode: 'senior' } }), /not-found|permission/i);
+assert.equal((await getDoc(doc(child.db, 'families', cu.uid, 'devices', ku.uid))).get('profile.mode'), 'kid'); ok('B không gỡ được chế độ Trẻ em của máy bé nhà A');
+await child.api('unlinkDevice', { deviceId: ku.uid });
+await rejectsWith(kid.api('homeFeed'), /permission-denied/); ok('ngắt máy của bé thì mất quyền');
+
 await child.api('unlinkDevice', { deviceId: mu.uid });
 await assert.rejects(mom.api('homeFeed')); ok('ngắt kết nối thì máy mẹ mất quyền');
 
 // Bảo mật: chống gửi dồn dập, dò mã, dữ liệu bậy
 const exhausted = (e) => /resource-exhausted/i.test(String(e.code || e.message));
-const flood = await Promise.allSettled(Array.from({ length: 30 }, () => stranger.api('homeFeed')));
-assert.ok(flood.some((r) => r.status === 'rejected' && exhausted(r.reason))); ok('gửi dồn dập 30 yêu cầu cùng lúc bị chặn bớt');
+const flood = await Promise.allSettled(Array.from({ length: 100 }, () => stranger.api('homeFeed')));
+assert.ok(flood.some((r) => r.status === 'rejected' && exhausted(r.reason))); ok('gửi dồn dập 100 yêu cầu cùng lúc bị chặn bớt');
+// Đợi hết cửa sổ 10 giây của giới hạn theo IP (các phần trên gửi nhiều yêu cầu từ một IP) để phần dò mã đo đúng
+await new Promise((r) => setTimeout(r, 11_000));
 const guesser = client('guesser'); await signInAnonymously(guesser.auth);
 let blockedAfter = 0;
 for (let i = 0; i < 12; i++) {
