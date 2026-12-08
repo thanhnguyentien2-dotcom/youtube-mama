@@ -232,12 +232,12 @@ export function Player({ id, title, thumb, start = 0, kid = false, next = [], on
   ) : (
     <div class="actbar ctl" role="group" aria-label="Nút điều khiển video">
       <div class="ctl-row">
-        <button class="ctl-btn" onClick={() => seek(-10)}><Ico d="M11 7 5 12l6 5zM19 7l-6 5 6 5z" /><span>Lùi 10 giây</span></button>
-        <button class="ctl-btn main" onClick={playPause} aria-pressed={!paused}>
+        <button class="ctl-btn" onClick={() => seek(-10)} aria-label="Lùi 10 giây"><Ico d="M11 7 5 12l6 5zM19 7l-6 5 6 5z" /><span>Lùi 10s</span></button>
+        <button class="ctl-btn main" onClick={playPause} aria-pressed={!paused} aria-label={paused ? 'Phát video' : 'Tạm dừng'}>
           {paused ? <Ico d="M8 5v14l11-7z" /> : <Ico d="M7 5h4v14H7zM13 5h4v14h-4z" />}
-          <span>{paused ? 'Phát' : 'Tạm dừng'}</span>
+          <span>{paused ? 'Phát' : 'Dừng'}</span>
         </button>
-        <button class="ctl-btn" onClick={() => seek(10)}><Ico d="M13 7l6 5-6 5zM5 7l6 5-6 5z" /><span>Tới 10 giây</span></button>
+        <button class="ctl-btn" onClick={() => seek(10)} aria-label="Tới 10 giây"><Ico d="M13 7l6 5-6 5zM5 7l6 5-6 5z" /><span>Tới 10s</span></button>
       </div>
       <div class="ctl-row">
         {ios ? (
@@ -248,8 +248,8 @@ export function Player({ id, title, thumb, start = 0, kid = false, next = [], on
           </button>
         ) : (
           <>
-            <button class="ctl-btn snd" onClick={() => step(-0.2)} disabled={soundOff}><Ico d={SPK} s="M15.5 9.5a4 4 0 0 1 0 5" /><span>Nhỏ hơn</span></button>
-            <button class="ctl-btn snd" onClick={() => step(0.2)}><Ico d={SPK} s={WAVES} /><span>{soundOff ? 'Bật tiếng' : 'To hơn'}</span></button>
+            <button class="ctl-btn snd" onClick={() => step(-0.2)} disabled={soundOff} aria-label="Nhỏ tiếng hơn"><Ico d={SPK} s="M15.5 9.5a4 4 0 0 1 0 5" /><span>Nhỏ</span></button>
+            <button class="ctl-btn snd" onClick={() => step(0.2)} aria-label={soundOff ? 'Bật tiếng' : 'To tiếng hơn'}><Ico d={SPK} s={WAVES} /><span>{soundOff ? 'Bật tiếng' : 'To'}</span></button>
             <span class="sr" role="status">{soundOff ? 'Đã tắt tiếng' : `Âm lượng ${Math.round(vol * 100)}%`}</span>
           </>
         )}

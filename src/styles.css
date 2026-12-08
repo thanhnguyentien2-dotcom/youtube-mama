@@ -823,3 +823,43 @@ body:has(.windown) .mom.kid:not(.has-bar) { padding-bottom: calc(90px + env(safe
 /* Nút Về nhà đỏ cũng hiện đúng ở thanh nút thường */
 .ctl-btn.home { background: #c62828; border-color: #c62828; color: #fff; }
 .ctl-btn.home .emo { font-size: 32px; line-height: 34px; margin: 3px 0; }
+/* ===== R6-A: bảng nút + thẻ hết video khi chữ to ===== */
+/* Bảng nút của mẹ: nhãn ngắn, tự xuống dòng (tối đa 2 dòng), không cắt chữ; ô cao 60px */
+.actbar.ctl { container-type: inline-size; gap: 6px; padding-top: 6px; }
+.ctl-row { gap: 6px; }
+.ctl-btn { min-height: 60px; min-width: 0; padding: 3px 2px; gap: 0; font-size: clamp(15px, 4.6vw, 18px); white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.ctl-btn > span:not(.emo) { display: block; max-width: 100%; line-height: 1.12; max-height: 2.24em; }
+.ctl-btn .ico { width: 28px; height: 28px; flex: none; }
+.ctl-row .close { min-height: 60px; min-width: 0; padding: 0 6px; font-size: clamp(15px, 4.6vw, 20px); line-height: 1.12; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.kidbar .ctl-btn { min-height: 76px; }
+.kidbar .ctl-btn .ico { width: 34px; height: 34px; }
+.kidbar .ctl-btn.main .ico { width: 40px; height: 40px; }
+body:has(.actbar.ctl) .mom.has-bar { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+body:has(.actbar.ctl) .toast { bottom: calc(146px + env(safe-area-inset-bottom)); }
+body:has(.actbar.ctl) .demobar { bottom: calc(142px + env(safe-area-inset-bottom)); }
+body:has(.actbar.ctl.kidbar) .mom.has-bar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+body:has(.actbar.ctl.kidbar) .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
+body:has(.actbar.ctl.kidbar) .demobar { bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (min-width: 700px) {
+  body:has(.actbar.ctl) .mom.has-bar, body:has(.actbar.ctl.kidbar) .mom.has-bar { padding-bottom: 40px; }
+}
+@media (max-width: 359px) { .ctl-btn { font-size: clamp(15px, 4.6vw, 18px); } }
+
+/* Thẻ hết video: khung phát lớn lên theo thẻ (cùng một ô lưới), không bị cắt */
+.player-wrap { display: grid; background: #000; }
+.player-wrap > .player { grid-area: 1 / 1; }
+.player-wrap > .endcard { grid-area: 1 / 1; position: relative; inset: auto; container-type: inline-size; justify-content: center; min-width: 0; }
+.end-next { flex: 0 0 auto; min-height: 104px; }
+.end-next img { align-self: stretch; min-height: 100%; }
+.end-next .txt { overflow-wrap: anywhere; }
+.end-next .t { font-size: 17px; }
+.end-next b { font-size: 22px; }
+.end-again { flex: none; min-height: 56px; }
+.end-pair { min-width: 0; }
+.end-thumb { height: auto; aspect-ratio: 16 / 9; max-height: 120px; min-height: 0; }
+@container (max-width: 299px) {
+  .end-next { flex-direction: column; min-height: 0; }
+  .end-next img { width: 100%; height: 90px; min-height: 0; flex: none; }
+  .end-next .txt { padding: 8px 12px 10px; }
+  .end-thumb .play { width: 40px; height: 40px; margin: -20px 0 0 -20px; font-size: 18px; }
+}
