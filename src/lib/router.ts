@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { setNavDir } from './motion.ts';
+import { crossFade, setNavDir } from './motion.ts';
 
 export interface Route { path: string; parts: string[]; query: URLSearchParams }
 
@@ -15,11 +15,18 @@ export function useRoute(): Route {
   useEffect(() => {
     const f = () => {
       const r = parse();
-      setR(r);
       // Quay về trang chủ: trở lại đúng chỗ đang xem dở trong danh sách, không bắt kéo lại từ đầu
       const y = isHome(r.path) ? homeScroll : 0;
-      window.scrollTo(0, 0);
-      if (y) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+      // Trang cũ mờ đi, trang mới hiện lên (máy không hỗ trợ thì đổi ngay)
+      crossFade(async () => {
+        setR(r);
+        window.scrollTo(0, 0);
+        if (!y) return;
+        // Chờ trang mới vẽ xong rồi mới cuộn về chỗ cũ
+        await new Promise((ok) => setTimeout(ok, 0));
+        window.scrollTo(0, y);
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (window.scrollY !== y) window.scrollTo(0, y); }));
+      });
     };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);

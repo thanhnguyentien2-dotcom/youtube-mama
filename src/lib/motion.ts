@@ -12,7 +12,31 @@ export const reducedMotion = (): boolean =>
 const canAnimate = (el: Element | null): el is HTMLElement =>
   !!el && typeof (el as HTMLElement).animate === 'function' && !reducedMotion();
 
-const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+const EASE = 'cubic-bezier(.22, .8, .3, 1)';
+
+/** Đang có chuyển cảnh mờ dần (View Transitions) cho lần đổi trang này: trang mới không tự mờ thêm lần nữa */
+let crossFading = false;
+
+/**
+ * Đổi trang bằng chuyển cảnh mờ dần của trình duyệt: trang cũ mờ đi, trang mới hiện lên cùng lúc,
+ * không có khoảng trắng hay nháy giữa hai trang (Chrome / Android, Safari 18+).
+ * Máy cũ hoặc bật "Giảm chuyển động" thì đổi ngay như trước.
+ */
+export function crossFade(update: () => void | Promise<void>): void {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || typeof doc.startViewTransition !== 'function' || reducedMotion() || doc.visibilityState !== 'visible') {
+    void update();
+    return;
+  }
+  crossFading = true;
+  try {
+    const t = doc.startViewTransition(async () => { await update(); });
+    t.finished.finally(() => { crossFading = false; });
+  } catch {
+    crossFading = false;
+    void update();
+  }
+}
 
 /** Hướng chuyển trang gần nhất: mở trang mới (đi tới) hay quay lại */
 let navDir: 'push' | 'pop' = 'pop';
@@ -26,14 +50,16 @@ export function pageEnter(page: HTMLElement | null): void {
   if (!canAnimate(page)) return;
   const push = navDir === 'push';
   navDir = 'pop';
-  page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: push ? 240 : 180, easing: 'ease-out' });
+  // Trình duyệt đã làm mờ dần cả trang thì thôi, chỉ thêm cái nhích nhẹ bên dưới
+  if (!crossFading) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: push ? 200 : 160, easing: 'ease-out' });
   if (!push) return;
+  // Nhích lên 8px thôi: đủ thấy trang mới mở, không làm chóng mặt
   page.querySelectorAll<HTMLElement>('.wrap > :not(.actbar):not(.refreshing), .awrap').forEach((el, i) => {
-    if (i > 5) return;
-    el.animate([{ transform: 'translateY(18px)' }, { transform: 'none' }], { duration: 320, delay: i * 30, easing: EASE, fill: 'backwards' });
+    if (i > 3) return;
+    el.animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], { duration: 260, delay: i * 30, easing: EASE, fill: 'backwards' });
   });
   page.querySelectorAll<HTMLElement>('.actbar').forEach((el) =>
-    el.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 300, delay: 60, easing: EASE, fill: 'backwards' }));
+    el.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 260, delay: 40, easing: EASE, fill: 'backwards' }));
 }
 
 /** Video đã hiện một lần trong phiên này thì không làm hiệu ứng lại (quay về trang chủ không bị nháy) */
@@ -56,8 +82,8 @@ export function useReveal(ref: { current: HTMLElement | null }, deps: unknown[])
     let batchTimer: ReturnType<typeof setTimeout> | undefined;
     const show = (el: HTMLElement) => {
       el.classList.remove('pre');
-      el.animate([{ opacity: 0, transform: 'translateY(22px) scale(.98)' }, { opacity: 1, transform: 'none' }],
-        { duration: 420, delay: Math.min(batch++, 6) * 60, easing: EASE, fill: 'backwards' });
+      el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, delay: Math.min(batch++, 4) * 45, easing: EASE, fill: 'backwards' });
       clearTimeout(batchTimer);
       batchTimer = setTimeout(() => { batch = 0; }, 120);
     };

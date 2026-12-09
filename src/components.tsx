@@ -211,7 +211,7 @@ const TIP_KEY = 'ytm-tip-home-v1';
 export function FirstTip() {
   const [show, setShow] = useState(() => { try { return !localStorage.getItem(TIP_KEY); } catch { return false; } });
   if (!show) return null;
-  const close = () => { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* */ } stopSpeaking(); setShow(false); };
+  const close = () => { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* */ } setShow(false); };
   const steps = ['Chạm vào hình video để xem.', 'Kéo màn hình lên để thấy thêm video.', 'Xem xong, bấm nút đỏ “✕ Đóng video” ở dưới cùng.'];
   return (
     <section class="tip" aria-label="Cách dùng">
@@ -219,7 +219,6 @@ export function FirstTip() {
       <ol>{steps.map((t) => <li key={t}>{t}</li>)}</ol>
       <div class="acts">
         <button class="big pri" onClick={close}>{Who()} hiểu rồi</button>
-        <SpeakButton text={`Chào ${who()}. Cách xem rất dễ. ` + steps.join(' ')} label={`🔊 Đọc cho ${who()} nghe`} />
       </div>
     </section>
   );
